@@ -535,7 +535,7 @@ function playerGame(pin) {
           <div class="sub">Wait for the next game, or</div>
           <button id="quit" class="ghost small">Leave</button>
         </div>`;
-      $('#quit').onclick = () => leave('');
+      $('#quit').onclick = async () => { try { await api.remove(MY); } catch (_) {} leave(''); };
     }
   }
 
@@ -635,7 +635,7 @@ function playerGame(pin) {
   async function applyPrize(p) {
     const after = $('#after');
     const others = playersOf(game).filter(x => x.id !== me);
-    if ((p.type === 'steal' || p.type === 'swap') && !others.length) p = { type: 'add', n: 20, label: '+20' };
+    if ((p.type === 'steal' || p.type === 'swap') && !others.length) p = { type: 'add', icon: '🪙', n: 20, label: '+20' };
     const m = myInfo();
     let line = '';
     const play = s => setTimeout(() => sfx(s), 250);
