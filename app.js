@@ -670,7 +670,15 @@ function playerGame(pin) {
     const others = playersOf(game).filter(x => x.id !== me);
     after.innerHTML = `
       <div class="msg">${p.type === 'steal' ? '🦝 Steal points! Who?' : '🔄 Swap points! With who?'}</div>
-      <div class="targets">${others.map(o => `<button class="target" data-id="${esc(o.id)}"><span>${o.avatar}</span>${esc(o.name)}<b>${o.score}</b></button>`).join('')}</div>`;
+      <div class="targets">${others.map(o => `<button class="target" data-id="${esc(o.id)}"><span>${o.avatar}</span>${esc(o.name)}<b>${o.score}</b></button>`).join('')}</div>
+      ${p.type === 'swap' ? '<div style="margin-top:8px;text-align:center"><button type="button" class="ghost small" id="skipSwap">⏭️ Skip (keep my points)</button></div>' : ''}`;
+    const sk = $('#skipSwap');
+    if (sk) sk.onclick = () => {
+      if (phase !== 'target') return;
+      phase = 'targeted';
+      after.innerHTML = '<div class="msg">⏭️ Kept your points!</div>';
+      nextButton(after);
+    };
     after.querySelectorAll('.target').forEach(b => b.onclick = async () => {
       if (phase !== 'target') return;
       phase = 'targeted';
