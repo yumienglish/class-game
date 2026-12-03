@@ -10,7 +10,7 @@ body {
   background: var(--bg) radial-gradient(circle at 10% 0%, #ffe3ea 0, transparent 40%), radial-gradient(circle at 100% 100%, #d9f7ef 0, transparent 45%);
   background-attachment: fixed;
 }
-#app { max-width: 780px; margin: 0 auto; padding: 16px; }
+#app { max-width: 780px; margin: 0 auto; padding: 16px 16px 84px; }
 .loading { text-align: center; padding: 40px; font-size: 1.3rem; }
 .demo-banner { background: #fff3c4; color: #7a5a00; text-align: center; padding: 6px 12px; font-size: .9rem; font-weight: 700; }
 
