@@ -5,6 +5,8 @@ Mỗi em trả lời theo tốc độ của mình. Trả lời đúng thì đư�
 +điểm, nhân đôi/nhân ba, **cướp 25% điểm** hoặc **đổi điểm** với một bạn, cũng có khi trống hoặc làm rơi điểm.
 Hết giờ, ai nhiều điểm nhất thì thắng. Màn hình giáo viên hiện bảng xếp hạng chạy trực tiếp và bảng tin "ai vừa cướp của ai".
 
+- Kiểu chơi (🎮 Game mode, 12/2026): 🏴‍☠️ Treasure chests (rương, như cũ) · 🚢 Ship race (đúng = thuyền tiến 1 bước + chọn chai thư: gió đẩy, bão đẩy lùi bạn 2 bước, bạch tuộc −1…; đúng 3 câu liền +1; sai = thả neo chờ 3 giây; ai tới 20 bước trước thắng) · ⚡ Survival (cả lớp cùng 1 câu, 12 giây, sai hoặc chậm nhất mất 1 ❤️, 3 tim, còn người cuối cùng thắng +50).
+- Bộ đề chữ "Grade 10 – Global Success U1–5": 112 từ + 28 câu dạng từ + 29 câu cụm từ, dạng câu: nghĩa Việt → từ, từ → nghĩa Việt, xếp chữ, dạng từ, cụm từ (sửa trong decks/gs10.js, tăng ?v= trong DECKS).
 - Link chơi: `https://yumienglish.github.io/class-game/`
 - Màn hình giáo viên: `https://yumienglish.github.io/class-game/#host`
 - Chơi thử không cần Firebase: thêm `?demo` vào link, rồi mở nhiều tab trên **cùng một máy** (1 tab giáo viên, các tab còn lại là học sinh).

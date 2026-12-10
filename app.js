@@ -49,12 +49,24 @@ const medal = i => ['🥇', '🥈', '🥉'][i] || '#' + (i + 1);
 const joinUrl = pin => location.origin + location.pathname + '?pin=' + pin + (api.local ? '&demo' : '');
 const playersOf = g => Object.entries(g?.players || {})
   .filter(([, p]) => p && p.name)
-  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0 }))
+  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null }))
   .sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
 
 // ---------- Bộ từ vựng có tranh ----------
-const DECKS = { u8: { title: 'Unit 8 – Get Set, Go! (PET B1)', file: './decks/unit8.js?v=3' } };
-const QTYPES = { pic: '🖼️ Picture → word', vi: '💬 Vietnamese → word', def: '📖 Meaning → word', word2pic: '🔤 Word → picture' };
+const DECKS = {
+  gs10: { title: 'Grade 10 – Global Success U1–5 (HK1)', file: './decks/gs10.js?v=1', types: ['vi', 'en2vi', 'spell', 'form', 'col'] },
+  u8: { title: 'Unit 8 – Get Set, Go! (PET B1)', file: './decks/unit8.js?v=3', types: ['pic', 'vi', 'def', 'word2pic'] },
+};
+const QTYPES = { pic: '🖼️ Picture → word', vi: '💬 Vietnamese → word', def: '📖 Meaning → word', word2pic: '🔤 Word → picture',
+  en2vi: '🇻🇳 Word → Vietnamese', spell: '🔠 Spell it', form: '🧩 Word form', col: '🔗 Collocation' };
+const WORD_TYPES = ['pic', 'vi', 'def', 'word2pic', 'en2vi', 'spell'];
+const MODES = { treasure: '🏴‍☠️ Treasure chests', race: '🚢 Ship race', survival: '⚡ Survival' };
+const MODE_HINT = {
+  treasure: 'Right answer → pick a chest: points, steal, swap…',
+  race: 'Right answer → your ship sails 1 step + a message bottle. First to the treasure island wins!',
+  survival: 'Everyone gets the same question, 12 seconds. Wrong (or slowest) → lose a ❤️. Last one alive wins!',
+};
+const GOAL = 20, SV_TIME = 12000, SV_REVEAL = 4000, HEARTS = 3;
 const deckCache = {};
 function loadDeck(id) {
   if (!DECKS[id]) return Promise.reject(new Error('Word set not found: ' + id));
@@ -72,9 +84,39 @@ function pickDistractors(deck, word, n, pool) {
   return out;
 }
 const imgTag = (src, cls = '') => `<img src="${esc(src)}" alt="" class="${cls}" draggable="false">`;
+// ---- dạng câu mới: từ → nghĩa Việt, xếp chữ, dạng từ, cụm từ ----
+const canSpell = w => /^[a-z][a-z -]{2,15}$/i.test(w.w);
+function deckPool(deck, cats, types) {
+  const inCat = x => cats.includes(x.c), out = [];
+  if (types.some(t => WORD_TYPES.includes(t))) deck.words.filter(inCat).forEach(item => out.push({ k: 'w', item }));
+  if (types.includes('form')) (deck.forms || []).filter(inCat).forEach(item => out.push({ k: 'form', item }));
+  if (types.includes('col')) (deck.cols || []).filter(inCat).forEach(item => out.push({ k: 'col', item }));
+  return out;
+}
+const gapHtml = (s, fill) => esc(s).replace('___', fill ? `<u class="fill">${esc(fill)}</u>` : '<span class="gap">_____</span>');
+function gapQuestion(it, k) {
+  return {
+    prompt: `<div class="qsub">${k === 'form' ? '🧩 Choose the correct word form' : '🔗 Complete the phrase'}</div><div class="qtext ${k === 'form' ? 'def' : ''}">${gapHtml(it.s)}</div>`,
+    answer: gapHtml(it.s, it.a[0]),
+    opts: shuffle(it.a.map((t, i) => ({ html: esc(t), ok: i === 0 }))),
+  };
+}
+function makeDeckQ(deck, entry, types, cats, noSpell) {
+  if (entry.k !== 'w') return gapQuestion(entry.item, entry.k);
+  const w = entry.item;
+  let wt = types.filter(t => WORD_TYPES.includes(t)).filter(t =>
+    (t !== 'spell' || (!noSpell && canSpell(w))) && (!['pic', 'word2pic'].includes(t) || w.img) && (t !== 'def' || w.en));
+  if (!wt.length) wt = ['vi'];
+  return deckQuestion(deck, w, wt[Math.floor(Math.random() * wt.length)], deck.words.filter(x => cats.includes(x.c)));
+}
 function deckQuestion(deck, word, type, pool) {
+  const answer = `${word.img ? imgTag(word.img, 'mini') + ' ' : ''}<b>${esc(word.w)}</b> – ${esc(word.vi)}`;
+  if (type === 'spell') return { spell: word.w, answer, prompt: `<div class="qsub">🔠 Spell the word:</div><div class="qtext">${esc(word.vi)}</div>` };
   const opts = shuffle([word, ...pickDistractors(deck, word, 3, pool)]);
-  const answer = `${imgTag(word.img, 'mini')} <b>${esc(word.w)}</b> – ${esc(word.vi)}`;
+  if (type === 'en2vi') return {
+    answer, prompt: `<div class="qsub">🇻🇳 What does it mean?</div><div class="qtext">${esc(word.w)}</div>`,
+    opts: opts.map(w => ({ html: esc(w.vi), ok: w === word })),
+  };
   if (type === 'word2pic') return {
     pics: true, answer,
     prompt: `<div class="qsub">🔤 Find the picture:</div><div class="qtext">${esc(word.w)}</div>`,
@@ -153,6 +195,34 @@ function renderBoard(el, list, me, rowH = 58) {
   [...el.children].forEach(c => { if (!keep.has(c.dataset.id)) c.remove(); });
 }
 
+// ---------- Bản đồ đua thuyền ----------
+function renderRace(el, list, me) {
+  if (!el) return;
+  if (!el.dataset.ready) {
+    el.dataset.ready = 1;
+    el.innerHTML = `<div class="sea"><div class="isl i1">🏝️</div><div class="isl i2">🌋</div><div class="isl i3">🏝️</div><div class="goal">🏴‍☠️<br>💰</div><div class="lanes"></div></div>`;
+  }
+  const lanes = el.querySelector('.lanes'), keep = new Set();
+  list.forEach((p, i) => {
+    keep.add(p.id);
+    let r = lanes.querySelector(`[data-id="${CSS.escape(p.id)}"]`);
+    if (!r) {
+      r = document.createElement('div'); r.className = 'lane'; r.dataset.id = p.id;
+      r.innerHTML = '<span class="lnm"></span><span class="ship"><span class="sav"></span><span class="sb">⛵</span><b class="sst"></b></span>';
+      lanes.appendChild(r);
+    }
+    r.style.order = i;
+    r.classList.toggle('me', p.id === me);
+    r.querySelector('.lnm').textContent = p.name;
+    r.querySelector('.sav').textContent = p.avatar;
+    const st = r.querySelector('.sst');
+    if (st.textContent !== String(p.score)) { st.textContent = p.score; r.classList.remove('bump'); void r.offsetWidth; r.classList.add('bump'); }
+    r.querySelector('.ship').style.left = `calc(${Math.min(1, p.score / GOAL) * 86}% )`;
+  });
+  [...lanes.children].forEach(c => { if (!keep.has(c.dataset.id)) c.remove(); });
+}
+const heartsHtml = n => '❤️'.repeat(Math.max(0, n)) + '🖤'.repeat(Math.max(0, HEARTS - n));
+
 function podiumHtml(list) {
   const slots = [list[1], list[0], list[2]];
   return `<div class="podium">${slots.map((p, k) => p ? `
@@ -170,11 +240,15 @@ function hostSetup() {
   let mins = LS.get('mins', 5);
   let deckTypes = LS.get('deckTypes', Object.keys(QTYPES));
   let deckCats = LS.get('deckCats', null);
+  let mode = MODES[LS.get('mode', 'treasure')] ? LS.get('mode', 'treasure') : 'treasure';
   let deck = null;
   music(null); controls(true);
   $app.innerHTML = `
     <div class="card">
       <h1>🎓 New game</h1>
+      <div class="lbl">🎮 Game mode</div>
+      <div class="chips" id="modes">${Object.entries(MODES).map(([k, v]) => `<button data-mode="${k}" class="chip">${v}</button>`).join('')}</div>
+      <div id="modeHint" class="hint"></div>
       <label class="lbl">📚 Questions <select id="sel"></select></label>
       <div id="pasteBox">
         <input id="title" placeholder="Set name (e.g. Unit 2 – Present Simple)">
@@ -186,7 +260,7 @@ function hostSetup() {
       <div id="deckBox" hidden>
         <div id="deckPrev" class="deckprev"></div>
         <div class="lbl">❓ Question types (mixed)</div>
-        <div class="chips" id="dTypes">${Object.entries(QTYPES).map(([k, v]) => `<button data-t="${k}" class="chip">${v}</button>`).join('')}</div>
+        <div class="chips" id="dTypes"></div>
         <div class="lbl">🏷️ Topics</div>
         <div class="chips" id="dCats"></div>
         <div id="dInfo" class="info"></div>
@@ -203,12 +277,18 @@ function hostSetup() {
       `<option value="__new">➕ New set (empty)</option></optgroup>`;
     sel.value = id && (sets.some(s => s.id === id) || DECKS[id.slice(5)]) ? id : '';
   };
-  const deckWords = () => deck ? deck.words.filter(w => deckCats.includes(w.c)) : [];
+  const activeTypes = () => deck ? deckTypes.filter(t => (DECKS[deck.id]?.types || []).includes(t)) : [];
+  const deckWords = () => deck ? deckPool(deck, deckCats, activeTypes()) : [];
   const showDeck = () => {
     $('#dTypes').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', deckTypes.includes(b.dataset.t)));
     $('#dCats').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', deckCats.includes(b.dataset.c)));
-    const n = deckWords().length;
-    $('#dInfo').innerHTML = n >= 4 && deckTypes.length ? `✅ <b>${n}</b> words · ${deckTypes.length} question type${deckTypes.length > 1 ? 's' : ''}` : '⚠️ Pick at least 1 question type and 4 words';
+    const n = deckWords().length, nt = activeTypes().length;
+    $('#dInfo').innerHTML = n >= 4 && nt ? `✅ <b>${n}</b> questions · ${nt} question type${nt > 1 ? 's' : ''}` : '⚠️ Pick at least 1 question type and 4 words';
+  };
+  const setMode = m => {
+    mode = m; LS.set('mode', m);
+    $('#modes').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+    $('#modeHint').textContent = MODE_HINT[m];
   };
   const load = async () => {
     const isDeck = sel.value.startsWith('deck:');
@@ -217,8 +297,13 @@ function hostSetup() {
     if (isDeck) {
       deck = await loadDeck(sel.value.slice(5));
       if (!deckCats || !deckCats.some(c => deck.cats[c])) deckCats = Object.keys(deck.cats);
+      const dt = DECKS[deck.id].types;
+      if (!deckTypes.some(t => dt.includes(t))) deckTypes = [...dt];
+      $('#dTypes').innerHTML = dt.map(k => `<button data-t="${k}" class="chip">${QTYPES[k]}</button>`).join('');
       $('#dCats').innerHTML = Object.entries(deck.cats).map(([k, v]) => `<button data-c="${k}" class="chip">${esc(v)} <small>${deck.words.filter(w => w.c === k).length}</small></button>`).join('');
-      $('#deckPrev').innerHTML = shuffle(deck.words).slice(0, 8).map(w => `<img src="${w.img}" alt="" title="${esc(w.w)}">`).join('');
+      $('#deckPrev').innerHTML = deck.words[0]?.img
+        ? shuffle(deck.words).slice(0, 8).map(w => `<img src="${w.img}" alt="" title="${esc(w.w)}">`).join('')
+        : `<div class="wordprev">${shuffle(deck.words).slice(0, 10).map(w => `<span>${esc(w.w)}</span>`).join('')}</div>`;
       showDeck();
       return;
     }
@@ -234,8 +319,9 @@ function hostSetup() {
     info.innerHTML = `✅ <b>${qs.length}</b> questions` + (errors.length ? ` · ⚠️ line ${errors.join(', ')}: wrong format (need at least: question | right | wrong)` : '');
   };
   const setMins = m => { mins = m; LS.set('mins', m); $('#mins').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', +b.dataset.m === m)); };
-  fillSel(LS.get('lastSet', '')); load(); setMins(mins);
+  fillSel(LS.get('lastSet', 'deck:gs10')); load(); setMins(mins); setMode(mode);
   sel.onchange = load;
+  $('#modes').onclick = e => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); };
   ta.oninput = showInfo;
   $('#dTypes').onclick = e => {
     const b = e.target.closest('[data-t]'); if (!b) return;
@@ -266,13 +352,14 @@ function hostSetup() {
     let room;
     if (sel.value.startsWith('deck:')) {
       const n = deckWords().length;
-      if (n < 4 || !deckTypes.length) return toast('⚠️ Pick at least 1 question type and 4 words');
-      room = { title: deck.title, deck: deck.id, types: deckTypes, cats: deckCats, qcount: n };
+      if (n < 4 || !activeTypes().length) return toast('⚠️ Pick at least 1 question type and 4 words');
+      room = { title: deck.title, deck: deck.id, types: activeTypes(), cats: deckCats, qcount: n };
     } else {
       const { qs } = parseQuestions(ta.value);
       if (qs.length < 2) return toast('⚠️ Need at least 2 questions');
       room = { title: title.value.trim() || 'Treasure Quiz', questions: qs, qcount: qs.length };
     }
+    room.mode = mode;
     const btn = $('#create'); btn.disabled = true;
     try {
       let pin;
@@ -291,17 +378,82 @@ function hostGame(pin) {
   SS.set('hostPin', pin);
   const P = `games/${pin}`;
   let game = null, view = null, ending = false, lastEv = null, lastSec = null, evReady = false;
+  let deckH = null, svBusy = false, svShown = '';
   const seenChips = new Set();
+  const modeOf = () => game?.mode || 'treasure';
   controls(true);
 
   listen(P, g => {
     if (!g || g.host !== api.uid) { toast('Game closed'); return hostSetup(); }
     game = g;
+    if (g.deck && !deckH) loadDeck(g.deck).then(d => { deckH = d; }).catch(e => toast('❌ ' + esc(e.message)));
     if (view !== g.status) { const from = view; view = g.status; build(from); }
     update();
   });
+
+  // ----- Sinh tử: giáo viên ra câu, chấm, trừ tim -----
+  function svQuestion() {
+    if (game.deck) {
+      const pool = deckPool(deckH, game.cats || [], game.types || []);
+      return makeDeckQ(deckH, pool[Math.floor(Math.random() * pool.length)], game.types || [], game.cats || [], true);
+    }
+    const qs = game.questions || [];
+    return textQuestion(qs[Math.floor(Math.random() * qs.length)]);
+  }
+  async function svNewRound(n) {
+    if (game.deck && !deckH) return;
+    let Q = svQuestion(), tries = 0;
+    while (game.round && Q.answer === game.round.answer && tries++ < 5) Q = svQuestion();
+    await api.update(P, { round: { n, prompt: Q.prompt, opts: Q.opts.map(o => o.html), ok: Q.opts.findIndex(o => o.ok), answer: Q.answer, startAt: api.now(), endsAt: api.now() + SV_TIME, state: 'q' } });
+  }
+  async function svResolve() {
+    const R = game.round, alive = playersOf(game).filter(p => p.hearts > 0);
+    const res = alive.map(p => { const a = p.ans && p.ans.n === R.n ? p.ans : null; return { p, ok: !!a && a.i === R.ok, t: a && a.i === R.ok ? a.t : Infinity }; });
+    let losers = res.filter(r => !r.ok), slow = false;
+    if (!losers.length && res.length > 1) { losers = [res.reduce((m, r) => (r.t > m.t ? r : m))]; slow = true; }
+    const spared = res.every(r => r.p.hearts - (losers.includes(r) ? 1 : 0) <= 0);
+    const u = {};
+    res.forEach(r => {
+      u[`players/${r.p.id}/${r.ok ? 'right' : 'wrong'}`] = (r.p[r.ok ? 'right' : 'wrong'] || 0) + 1;
+      if (r.ok) u[`players/${r.p.id}/score`] = r.p.score + 10;
+      if (!spared && losers.includes(r)) u[`players/${r.p.id}/hearts`] = r.p.hearts - 1;
+    });
+    const names = losers.map(r => `${r.p.avatar} ${r.p.name}`).join(', ');
+    u['round/state'] = 'reveal';
+    u['round/revealUntil'] = api.now() + SV_REVEAL;
+    u['round/lost'] = spared ? [] : losers.map(r => r.p.id);
+    u['round/result'] = spared ? '😮 Nobody is safe… so nobody loses a ❤️ this time!'
+      : !losers.length ? '🎉 Everyone is right!' : slow ? `🐢 Slowest: ${names} → −1 ❤️` : `💔 ${names} → −1 ❤️`;
+    await api.update(P, u);
+  }
+  async function svAfterReveal() {
+    const all = playersOf(game), alive = all.filter(p => p.hearts > 0);
+    if (alive.length === 0 || (all.length > 1 && alive.length <= 1)) {
+      const u = { status: 'ended' };
+      if (alive[0]) u[`players/${alive[0].id}/score`] = alive[0].score + 50;
+      return api.update(P, u);
+    }
+    return svNewRound(game.round.n + 1);
+  }
+  function svTick() {
+    if (svBusy || modeOf() !== 'survival') return;
+    const R = game.round, now = api.now();
+    let job = null;
+    if (!R) job = () => svNewRound(1);
+    else if (R.state === 'q') {
+      const alive = playersOf(game).filter(p => p.hearts > 0);
+      if (now >= R.endsAt || alive.every(p => p.ans && p.ans.n === R.n)) job = svResolve;
+    } else if (R.state === 'reveal' && now >= R.revealUntil) job = svAfterReveal;
+    if (job) { svBusy = true; Promise.resolve(job()).catch(e => console.error(e)).finally(() => { svBusy = false; }); }
+  }
+
   every(250, () => {
     if (!game || game.status !== 'playing') return;
+    svTick();
+    if (modeOf() === 'survival' && game.round) {
+      const r = $('#svtime');
+      if (r) { const l = game.round.state === 'q' ? game.round.endsAt - api.now() : 0; r.textContent = game.round.state === 'q' ? Math.max(0, Math.ceil(l / 1000)) : ''; r.classList.toggle('hurry', l < 4000); }
+    }
     const left = game.endsAt - api.now();
     const t = $('#htimer'); if (t) { t.textContent = '⏱️ ' + fmtTime(left); t.classList.toggle('hurry', left < 30000); }
     musicSpeed(left < 30000 ? 1.15 : 1);
@@ -320,7 +472,8 @@ function hostGame(pin) {
           <div>Open the link and type the game PIN:</div>
           <div class="pin">${fmtPin(pin)}</div>
           <div class="linkrow"><code id="link">${esc(joinUrl(pin))}</code><button id="copy" class="ghost small">📋 Copy</button></div>
-          <div class="sub">${game.deck ? `🖼️ ${game.qcount} words · ${game.types.map(t => QTYPES[t]?.split(' ')[0] || '').join(' ')}` : `${game.qcount || game.questions?.length || 0} questions`} · ${Math.round(game.duration / 60)} min</div>
+          <div class="modebadge">${MODES[modeOf()]}</div>
+          <div class="sub">${game.deck ? `📚 ${game.qcount} questions · ${game.types.map(t => QTYPES[t]?.split(' ')[0] || '').join(' ')}` : `${game.qcount || game.questions?.length || 0} questions`} · ${Math.round(game.duration / 60)} min</div>
           <div id="lobby" class="lobby"></div>
           <button id="start" class="big">▶️ Start!</button>
           <button id="cancel" class="ghost">Cancel game</button>
@@ -328,7 +481,10 @@ function hostGame(pin) {
       $('#copy').onclick = () => navigator.clipboard?.writeText(joinUrl(pin)).then(() => toast('📋 Link copied'));
       $('#start').onclick = () => {
         if (!playersOf(game).length) return toast('No players yet');
-        api.update(P, { status: 'playing', endsAt: api.now() + game.duration * 1000, startedAt: api.now() });
+        if (game.deck && !deckH) return toast('Loading questions… try again');
+        const u = { status: 'playing', endsAt: api.now() + game.duration * 1000, startedAt: api.now(), round: null };
+        playersOf(game).forEach(p => { u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; });
+        api.update(P, u);
       };
       $('#cancel').onclick = () => { if (confirm('Cancel this game?')) api.remove(P); };
       $('#lobby').onclick = e => {
@@ -339,10 +495,14 @@ function hostGame(pin) {
       lastEv = null; lastSec = null; evReady = false;
       music('game');
       if (from === 'lobby') sfx('start');
+      svShown = '';
+      const md = modeOf();
       $app.innerHTML = `
-        <div class="hplay">
-          <div class="htop"><div class="htitle">${esc(game.title)}</div><div class="hpin">PIN ${fmtPin(pin)}</div><div id="htimer" class="htimer"></div></div>
-          <div id="board" class="board"></div>
+        <div class="hplay ${md === 'treasure' ? '' : 'wide'}">
+          <div class="htop"><div class="htitle">${MODES[md].split(' ')[0]} ${esc(game.title)}</div><div class="hpin">PIN ${fmtPin(pin)}</div><div id="htimer" class="htimer"></div></div>
+          ${md === 'race' ? `<div id="race" class="race"></div><div class="sub">First to <b>${GOAL}</b> steps reaches the treasure 🏴‍☠️</div>`
+            : md === 'survival' ? `<div class="svwrap"><div id="svq" class="svq"></div><div id="svp" class="svp"></div></div>`
+            : '<div id="board" class="board"></div>'}
           <div id="feed" class="feed"></div>
           <div class="row"><button id="plus" class="ghost">➕ 1 min</button><button id="stop" class="ghost">⏹ End now</button></div>
         </div>`;
@@ -363,8 +523,8 @@ function hostGame(pin) {
           <button id="newroom" class="ghost">🆕 New game</button>
         </div>`;
       $('#again').onclick = () => {
-        const u = { status: 'lobby', endsAt: null, startedAt: null, events: null };
-        playersOf(game).forEach(p => { u[`players/${p.id}/score`] = 0; u[`players/${p.id}/right`] = 0; u[`players/${p.id}/wrong`] = 0; });
+        const u = { status: 'lobby', endsAt: null, startedAt: null, events: null, round: null };
+        playersOf(game).forEach(p => { u[`players/${p.id}/score`] = 0; u[`players/${p.id}/right`] = 0; u[`players/${p.id}/wrong`] = 0; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; });
         api.update(P, u);
       };
       $('#newroom').onclick = hostSetup;
@@ -380,7 +540,28 @@ function hostGame(pin) {
       if (list.some(p => !seenChips.has(p.id))) sfx('pop');
       list.forEach(p => seenChips.add(p.id));
     } else if (view === 'playing') {
-      renderBoard($('#board'), list, null, 66);
+      const md = modeOf();
+      if (md === 'race') {
+        renderRace($('#race'), list);
+        const win = list.find(p => p.score >= GOAL);
+        if (win && !ending) { ending = true; api.update(P, { status: 'ended' }); }
+      } else if (md === 'survival') {
+        const R = game.round;
+        const key = R ? R.n + R.state : '';
+        if (key !== svShown && $('#svq')) {
+          svShown = key;
+          $('#svq').innerHTML = !R ? '<div class="msg">Get ready… ⚡</div>' : `
+            <div class="svhead">Round ${R.n} <span id="svtime" class="svtime"></span></div>
+            <div class="qcard">${R.prompt}</div>
+            <div class="answers">${R.opts.map((o, i) => `<div class="ans ${R.state === 'reveal' ? (i === R.ok ? 'right' : 'dim') : ''}" style="--c:${COLORS[i]}"><span class="shape">${SHAPES[i]}</span><span>${o}</span></div>`).join('')}</div>
+            ${R.state === 'reveal' ? `<div class="msg ${R.lost?.length ? 'bad' : 'good'}">${esc(R.result || '')}</div>` : ''}`;
+          if (R?.state === 'reveal') sfx(R.lost?.length ? 'robbed' : 'correct');
+          else if (R) sfx('pop');
+        }
+        if ($('#svp')) $('#svp').innerHTML = list.map(p => `<div class="svpl ${p.hearts > 0 ? '' : 'out'} ${R && R.state === 'reveal' && (R.lost || []).includes(p.id) ? 'hit' : ''}">
+          <span class="av">${p.hearts > 0 ? p.avatar : '💀'}</span><span class="nm">${esc(p.name)}</span><span class="hs">${heartsHtml(p.hearts)}</span>
+          <span class="ok">${R && R.state === 'q' && p.hearts > 0 ? (p.ans && p.ans.n === R.n ? '✅' : '⏳') : ''}</span></div>`).join('');
+      } else renderBoard($('#board'), list, null, 66);
       const evs = Object.entries(game.events || {}).sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(-6).reverse();
       const top = evs[0]?.[0] || null;
       if (top !== lastEv) {
@@ -445,7 +626,9 @@ function playerGame(pin) {
   const me = api.uid, G = `games/${pin}`, MY = `${G}/players/${me}`;
   unsubs.push(api.presence(`${MY}/online`));
   let game = null, view = null, seenEv = null, order = [], qi = 0, phase = null, deck = null, preloaded = null;
+  let svKey = '', streak = 0;
   const seenChips = new Set();
+  const modeOf = () => game?.mode || 'treasure';
   // tải trước toàn bộ tranh ngay khi vào phòng để lúc chơi hiện tức thì
   const preload = id => {
     if (preloaded === id) return;
@@ -473,7 +656,10 @@ function playerGame(pin) {
     const st = status();
     if (st !== view) { const from = view; view = st; build(from); update(); }
     const t = $('#ptimer');
-    if (t && game.endsAt) { const left = game.endsAt - api.now(); t.textContent = '⏱️ ' + fmtTime(left); t.classList.toggle('hurry', left < 30000); }
+    if (t && modeOf() === 'survival' && game.round) {
+      const l = game.round.state === 'q' ? game.round.endsAt - api.now() : 0;
+      t.textContent = game.round.state === 'q' ? '⚡ ' + Math.max(0, Math.ceil(l / 1000)) + 's' : '⚡'; t.classList.toggle('hurry', l > 0 && l < 4000);
+    } else if (t && game.endsAt) { const left = game.endsAt - api.now(); t.textContent = '⏱️ ' + fmtTime(left); t.classList.toggle('hurry', left < 30000); }
   });
 
   function status() {
@@ -509,12 +695,13 @@ function playerGame(pin) {
       $('#quit').onclick = async () => { await api.remove(MY); };
     } else if (view === 'playing') {
       if (from === 'lobby') sfx('start');
+      svKey = ''; streak = 0;
       $app.innerHTML = `
         <div class="pbar"><span class="pme">${m.avatar} ${esc(m.name)}</span><span id="prank" class="prank"></span><span id="pscore" class="pscore"></span><span id="ptimer" class="ptimer"></span></div>
         <div id="stage" class="stage"></div>
         <div class="mini"><div id="board" class="board"></div></div>`;
       controls(false, $('.pbar'));
-      nextQuestion();
+      if (modeOf() !== 'survival') nextQuestion();
     } else if (view === 'timeup') {
       if (from === 'playing') sfx('timeup');
       $app.innerHTML = `
@@ -549,9 +736,11 @@ function playerGame(pin) {
       renderBoard($('#board'), list, me, view === 'playing' ? 44 : 58);
       const i = list.findIndex(p => p.id === me);
       if ($('#prank')) $('#prank').textContent = medal(i);
+      if (view === 'playing' && modeOf() === 'survival') svRender();
       const ps = $('#pscore');
       if (ps) {
-        const t = '💰 ' + (list[i]?.score || 0);
+        const sc = list[i]?.score || 0;
+        const t = modeOf() === 'race' ? `🚢 ${sc}/${GOAL}` : modeOf() === 'survival' ? heartsHtml(list[i]?.hearts ?? HEARTS) : '💰 ' + sc;
         if (ps.textContent !== t) { ps.textContent = t; ps.classList.remove('bump'); void ps.offsetWidth; ps.classList.add('bump'); }
       }
     }
@@ -566,7 +755,8 @@ function playerGame(pin) {
       loadDeck(game.deck).then(d => { deck = d; nextQuestion(); }).catch(e => { stage.innerHTML = `<div class="msg bad">${esc(e.message)}</div>`; });
       return;
     }
-    const pool = game.deck ? deck.words.filter(w => (game.cats || []).includes(w.c)) : (game.questions || []);
+    if (modeOf() === 'race' && myInfo().score >= GOAL) { stage.innerHTML = '<div class="msg good">🏴‍☠️ You reached the treasure island! 💰</div>'; return; }
+    const pool = game.deck ? deckPool(deck, game.cats || [], game.types?.length ? game.types : ['pic']) : (game.questions || []);
     if (!pool.length) { stage.innerHTML = '<div class="msg">No questions yet</div>'; return; }
     if (qi >= order.length) {
       const last = order[order.length - 1];
@@ -575,10 +765,10 @@ function playerGame(pin) {
       qi = 0;
     }
     const item = pool[order[qi++]];
-    const types = game.types?.length ? game.types : ['pic'];
-    const Q = game.deck ? deckQuestion(deck, item, types[Math.floor(Math.random() * types.length)], pool) : textQuestion(item);
-    const opts = Q.opts;
+    const Q = game.deck ? makeDeckQ(deck, item, game.types?.length ? game.types : ['pic'], game.cats || []) : textQuestion(item);
     phase = 'q';
+    if (Q.spell) return spellQuestion(stage, Q);
+    const opts = Q.opts;
     stage.innerHTML = `
       <div class="qcard">${Q.prompt}</div>
       <div class="answers ${Q.pics ? 'pics' : ''}">${opts.map((o, i) => `<button class="ans ${Q.pics ? 'pic' : ''}" data-i="${i}" style="--c:${COLORS[i]}">${Q.pics ? '' : `<span class="shape">${SHAPES[i]}</span>`}<span>${o.html}</span></button>`).join('')}</div>
@@ -590,14 +780,144 @@ function playerGame(pin) {
       phase = 'answered';
       const ok = opts[i].ok;
       stage.querySelectorAll('.ans').forEach((b, k) => b.classList.add(opts[k].ok ? 'right' : k === i ? 'wrong' : 'dim'));
-      bumpStat(ok ? 'right' : 'wrong');
-      sfx(ok ? 'correct' : 'wrong');
-      if (ok) setTimeout(() => { if (phase === 'answered' && $('#stage') === stage) showChests(); }, 650);
-      else {
-        const after = $('#after');
-        after.innerHTML = `<div class="msg bad">❌ Oops! The answer is: ${Q.answer}</div>`;
-        nextButton(after, 1500);
+      afterAnswer(stage, ok, Q);
+    }
+  }
+
+  // xếp chữ: chạm từng chữ cái theo đúng thứ tự (dấu cách / gạch nối có sẵn)
+  function spellQuestion(stage, Q) {
+    const word = Q.spell, chars = [...word];
+    const slots = chars.map(c => /[a-z]/i.test(c) ? null : c);
+    const tiles = shuffle(chars.map((c, i) => ({ c: c.toLowerCase(), i })).filter(x => /[a-z]/i.test(x.c)));
+    const picked = [];
+    stage.innerHTML = `
+      <div class="qcard">${Q.prompt}<div class="slots" id="slots"></div></div>
+      <div class="tiles" id="tiles">${tiles.map((t, k) => `<button class="tile" data-k="${k}">${esc(t.c)}</button>`).join('')}</div>
+      <div class="row"><button id="undo" class="ghost small">⌫ Undo</button><button id="clear" class="ghost small">✖ Clear</button></div>
+      <div id="after"></div>`;
+    const draw = () => {
+      let p = 0;
+      $('#slots').innerHTML = chars.map((c, i) => slots[i] !== null ? `<span class="sl fixed">${c === ' ' ? '&nbsp;' : esc(c)}</span>`
+        : `<span class="sl ${picked[p] !== undefined ? 'on' : ''}">${picked[p] !== undefined ? esc(tiles[picked[p++]].c) : ''}</span>`).join('');
+      stage.querySelectorAll('.tile').forEach(b => b.disabled = picked.includes(+b.dataset.k));
+    };
+    draw();
+    stage.querySelector('#tiles').onclick = e => {
+      const b = e.target.closest('.tile'); if (!b || phase !== 'q') return;
+      picked.push(+b.dataset.k); sfx('click'); draw();
+      if (picked.length === tiles.length) {
+        phase = 'answered';
+        const typed = picked.map(k => tiles[k].c).join(''), want = chars.filter(c => /[a-z]/i.test(c)).join('').toLowerCase();
+        const ok = typed === want;
+        $('#slots').classList.add(ok ? 'good' : 'bad');
+        afterAnswer(stage, ok, Q);
       }
+    };
+    $('#undo').onclick = () => { if (phase === 'q' && picked.length) { picked.pop(); draw(); } };
+    $('#clear').onclick = () => { if (phase === 'q') { picked.length = 0; draw(); } };
+  }
+
+  function afterAnswer(stage, ok, Q) {
+    bumpStat(ok ? 'right' : 'wrong');
+    sfx(ok ? 'correct' : 'wrong');
+    const race = modeOf() === 'race';
+    if (ok) setTimeout(() => { if (phase === 'answered' && $('#stage') === stage) (race ? raceStep() : showChests()); }, 650);
+    else {
+      streak = 0;
+      const after = $('#after');
+      after.innerHTML = `<div class="msg bad">❌ Oops! The answer is: ${Q.answer}${race ? '<br>⚓ Anchor down! Wait 3 seconds…' : ''}</div>`;
+      nextButton(after, race ? 3000 : 1500);
+    }
+  }
+
+  // ----- Đua thuyền: đúng → +1 bước, rồi chọn 1 trong 3 chai thư -----
+  const BOTTLES = [
+    { type: 'step', n: 1, w: 34, icon: '⛵', label: '+1 step' },
+    { type: 'step', n: 2, w: 20, icon: '🌬️', label: 'Tailwind! +2' },
+    { type: 'storm', w: 18, icon: '🌊', label: 'Storm! Push a rival back 2' },
+    { type: 'step', n: -1, w: 10, icon: '🐙', label: 'Kraken! −1' },
+    { type: 'step', n: 3, w: 5, icon: '🏝️', label: 'Shortcut! +3' },
+    { type: 'none', w: 13, icon: '🕸️', label: 'Empty bottle' },
+  ];
+  const rollBottle = () => { let r = Math.random() * BOTTLES.reduce((s, p) => s + p.w, 0); for (const p of BOTTLES) if ((r -= p.w) < 0) return p; return BOTTLES[0]; };
+  async function raceStep() {
+    phase = 'chest';
+    streak++;
+    const bonus = streak % 3 === 0 ? 1 : 0;
+    await changeScore(s => Math.min(GOAL, s + 1 + bonus));
+    if (myInfo().score >= GOAL || game.status !== 'playing') return nextQuestion();
+    const prizes = [rollBottle(), rollBottle(), rollBottle()];
+    const stage = $('#stage');
+    stage.innerHTML = `
+      <div class="msg good">✅ Correct! ⛵ +1 step${bonus ? ' · 🔥 3 in a row: +1 more!' : ''}<br>Pick a message bottle 👇</div>
+      <div class="chests">${[0, 1, 2].map(i => `<button class="chest bottle" data-i="${i}">🍾</button>`).join('')}</div>
+      <div id="after"></div>`;
+    sfx('chests');
+    stage.querySelectorAll('.chest').forEach(b => b.onclick = async () => {
+      if (phase !== 'chest') return;
+      phase = 'opened'; sfx('open');
+      const pick = +b.dataset.i;
+      stage.querySelectorAll('.chest').forEach((c, k) => { c.classList.add('open', k === pick ? 'picked' : 'other'); c.innerHTML = `<span class="pi">${prizes[k].icon}</span><small>${esc(prizes[k].label)}</small>`; });
+      let p = prizes[pick];
+      const after = $('#after'), others = playersOf(game).filter(x => x.id !== me && x.score > 0);
+      if (p.type === 'storm' && !others.length) p = BOTTLES[0];
+      if (p.type === 'step') {
+        const d = await changeScore(s => Math.min(GOAL, s + p.n));
+        setTimeout(() => sfx(d > 0 ? 'coins' : d < 0 ? 'lose' : 'empty'), 250);
+        if (p.n >= 3) feed(`${who(myInfo())} 🏝️ found a shortcut! +3`, null, 'big');
+        if (p.n < 0) feed(`${who(myInfo())} 🐙 was caught by the Kraken! −1`, null, 'lose');
+        after.innerHTML = `<div class="msg">${p.icon} ${d >= 0 ? '+' + d : d} step${Math.abs(d) === 1 ? '' : 's'}!</div>`;
+        return nextButton(after);
+      }
+      if (p.type === 'none') { setTimeout(() => sfx('empty'), 250); after.innerHTML = '<div class="msg">🕸️ Empty bottle…</div>'; return nextButton(after); }
+      setTimeout(() => sfx('steal'), 250);
+      phase = 'target';
+      after.innerHTML = `<div class="msg">🌊 Send a storm! Who goes back 2 steps?</div>
+        <div class="targets">${others.map(o => `<button class="target" data-id="${esc(o.id)}"><span>${o.avatar}</span>${esc(o.name)}<b>🚢 ${o.score}</b></button>`).join('')}</div>`;
+      after.querySelectorAll('.target').forEach(t => t.onclick = async () => {
+        if (phase !== 'target') return;
+        phase = 'targeted';
+        const tid = t.dataset.id;
+        await api.transaction(`${G}/players/${tid}`, q => { if (q === null) return null; if (!q.name) return; q.score = Math.max(0, (q.score || 0) - 2); return q; });
+        const tp = playersOf(game).find(x => x.id === tid) || { avatar: '', name: 'your friend' };
+        feed(`${who(myInfo())} 🌊 sent a storm to ${who(tp)}! −2`, tid, 'steal');
+        sfx('swap');
+        after.innerHTML = `<div class="msg">🌊 ${esc(tp.name)} goes back 2 steps!</div>`;
+        nextButton(after);
+      });
+    });
+  }
+
+  // ----- Sinh tử: câu hỏi do giáo viên phát, cả lớp cùng trả lời -----
+  function svRender() {
+    const stage = $('#stage'); if (!stage) return;
+    const R = game.round, m = myInfo();
+    const answered = R && m.ans && m.ans.n === R.n;
+    const key = !R ? 'wait' : `${R.n}${R.state}${answered ? 'a' : ''}${m.hearts}`;
+    if (key === svKey) return;
+    const prev = svKey; svKey = key;
+    if (!R) { stage.innerHTML = '<div class="msg">⚡ Get ready… the first question is coming!</div>'; return; }
+    const out = m.hearts <= 0;
+    if (R.state === 'q') {
+      if (out) { stage.innerHTML = `<div class="msg bad">💀 You’re out! Watch the screen and answer in your head 😉</div><div class="qcard">${R.prompt}</div>`; return; }
+      if (answered) { stage.innerHTML = `<div class="msg good">🔒 Locked in! Wait for the others…</div><div class="qcard">${R.prompt}</div>`; return; }
+      stage.innerHTML = `
+        <div class="qcard">${R.prompt}</div>
+        <div class="answers">${R.opts.map((o, i) => `<button class="ans" data-i="${i}" style="--c:${COLORS[i]}"><span class="shape">${SHAPES[i]}</span><span>${o}</span></button>`).join('')}</div>`;
+      stage.querySelectorAll('.ans').forEach(b => b.onclick = () => {
+        if (svKey !== key) return;
+        stage.querySelectorAll('.ans').forEach(x => x.disabled = true);
+        b.classList.add('picked');
+        sfx('click');
+        api.update(MY, { ans: { n: R.n, i: +b.dataset.i, t: api.now() - (R.startAt || R.endsAt - SV_TIME) } });
+      });
+    } else {
+      const mine = m.ans && m.ans.n === R.n ? m.ans.i : -1, lost = (R.lost || []).includes(me);
+      stage.innerHTML = `
+        <div class="qcard">${R.prompt}</div>
+        <div class="answers">${R.opts.map((o, i) => `<div class="ans ${i === R.ok ? 'right' : i === mine ? 'wrong' : 'dim'}" style="--c:${COLORS[i]}"><span class="shape">${SHAPES[i]}</span><span>${o}</span></div>`).join('')}</div>
+        <div class="msg ${lost ? 'bad' : 'good'}">${lost ? '💔 You lost a heart!' : mine === R.ok ? '✅ Correct!' : out ? '' : '😅 Safe this time!'}<br><small>${esc(R.result || '')}</small></div>`;
+      if (!prev.startsWith(R.n + 'reveal')) sfx(lost ? 'robbed' : mine === R.ok ? 'correct' : 'wrong');
     }
   }
 
