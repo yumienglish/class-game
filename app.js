@@ -49,7 +49,7 @@ const medal = i => ['🥇', '🥈', '🥉'][i] || '#' + (i + 1);
 const joinUrl = pin => location.origin + location.pathname + '?pin=' + pin + (api.local ? '&demo' : '');
 const playersOf = g => Object.entries(g?.players || {})
   .filter(([, p]) => p && p.name)
-  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null }))
+  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null, miss: p.miss || {}, redo: p.redo || null }))
   .sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
 
 // ---------- Bộ từ vựng có tranh ----------
@@ -86,13 +86,33 @@ function pickDistractors(deck, word, n, pool) {
 const imgTag = (src, cls = '') => `<img src="${esc(src)}" alt="" class="${cls}" draggable="false">`;
 // ---- dạng câu mới: từ → nghĩa Việt, xếp chữ, dạng từ, cụm từ ----
 const canSpell = w => /^[a-z][a-z -]{2,15}$/i.test(w.w);
+const fbKey = s => String(s).replace(/[.#$\[\]\/]/g, '_');
 function deckPool(deck, cats, types) {
   const inCat = x => cats.includes(x.c), out = [];
-  if (types.some(t => WORD_TYPES.includes(t))) deck.words.filter(inCat).forEach(item => out.push({ k: 'w', item }));
-  if (types.includes('form')) (deck.forms || []).filter(inCat).forEach(item => out.push({ k: 'form', item }));
-  if (types.includes('col')) (deck.cols || []).filter(inCat).forEach(item => out.push({ k: 'col', item }));
+  if (types.some(t => WORD_TYPES.includes(t))) deck.words.filter(inCat).forEach(item => out.push({ k: 'w', item, key: 'w:' + fbKey(item.w) }));
+  if (types.includes('form')) (deck.forms || []).forEach((item, i) => inCat(item) && out.push({ k: 'form', item, key: 'f:' + i }));
+  if (types.includes('col')) (deck.cols || []).forEach((item, i) => inCat(item) && out.push({ k: 'col', item, key: 'c:' + i }));
   return out;
 }
+const textPool = qs => (qs || []).map((item, i) => ({ k: 'q', item, key: 'q:' + i }));
+const toArr = v => (Array.isArray(v) ? v.filter(Boolean) : v ? Object.values(v) : []);
+// Ôn từ sai: mỗi em chơi lại từ mình sai (ít hơn 3 → dùng danh sách chung của lớp)
+function reviewPool(pool, game, uid) {
+  if (!game.review) return pool;
+  const own = uid ? toArr(game.players?.[uid]?.redo) : [], all = toArr(game.reviewAll);
+  const keys = own.length >= 3 ? own : all.length ? all : own;
+  const f = pool.filter(e => keys.includes(e.key));
+  return f.length ? f : pool;
+}
+function missHtml(deck, game, key) {
+  const t = key[0], rest = key.slice(2);
+  if (t === 'w') { const w = deck?.words.find(x => fbKey(x.w) === rest); return w ? `<b>${esc(w.w)}</b> – ${esc(w.vi)}` : esc(rest); }
+  if (t === 'f' || t === 'c') { const it = deck?.[t === 'f' ? 'forms' : 'cols']?.[+rest]; return it ? gapHtml(it.s, it.a[0]) : esc(key); }
+  const q = game?.questions?.[+rest]; return q ? `${esc(q.q)} → <b>${esc(q.a[0])}</b>` : esc(key);
+}
+const classMiss = list => { const c = {}; list.forEach(p => missKeys(p).forEach(k => { c[k] = (c[k] || 0) + 1; })); return Object.entries(c).sort((a, b) => b[1] - a[1]); };
+const htmlText = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
+const missKeys = p => Object.entries(p.miss || {}).sort((a, b) => b[1] - a[1]).map(([k]) => k);
 const gapHtml = (s, fill) => esc(s).replace('___', fill ? `<u class="fill">${esc(fill)}</u>` : '<span class="gap">_____</span>');
 function gapQuestion(it, k) {
   return {
@@ -378,7 +398,7 @@ function hostGame(pin) {
   SS.set('hostPin', pin);
   const P = `games/${pin}`;
   let game = null, view = null, ending = false, lastEv = null, lastSec = null, evReady = false;
-  let deckH = null, svBusy = false, svShown = '';
+  let deckH = null, svBusy = false, svShown = '', reviewSig = null;
   const seenChips = new Set();
   const modeOf = () => game?.mode || 'treasure';
   controls(true);
@@ -393,18 +413,17 @@ function hostGame(pin) {
 
   // ----- Sinh tử: giáo viên ra câu, chấm, trừ tim -----
   function svQuestion() {
-    if (game.deck) {
-      const pool = deckPool(deckH, game.cats || [], game.types || []);
-      return makeDeckQ(deckH, pool[Math.floor(Math.random() * pool.length)], game.types || [], game.cats || [], true);
-    }
-    const qs = game.questions || [];
-    return textQuestion(qs[Math.floor(Math.random() * qs.length)]);
+    const pool = reviewPool(game.deck ? deckPool(deckH, game.cats || [], game.types || []) : textPool(game.questions), game, null);
+    const e = pool[Math.floor(Math.random() * pool.length)];
+    const Q = game.deck ? makeDeckQ(deckH, e, game.types || [], game.cats || [], true) : textQuestion(e.item);
+    Q.key = e.key;
+    return Q;
   }
   async function svNewRound(n) {
     if (game.deck && !deckH) return;
     let Q = svQuestion(), tries = 0;
     while (game.round && Q.answer === game.round.answer && tries++ < 5) Q = svQuestion();
-    await api.update(P, { round: { n, prompt: Q.prompt, opts: Q.opts.map(o => o.html), ok: Q.opts.findIndex(o => o.ok), answer: Q.answer, startAt: api.now(), endsAt: api.now() + SV_TIME, state: 'q' } });
+    await api.update(P, { round: { n, prompt: Q.prompt, opts: Q.opts.map(o => o.html), ok: Q.opts.findIndex(o => o.ok), answer: Q.answer, key: Q.key || null, startAt: api.now(), endsAt: api.now() + SV_TIME, state: 'q' } });
   }
   async function svResolve() {
     const R = game.round, alive = playersOf(game).filter(p => p.hearts > 0);
@@ -416,6 +435,7 @@ function hostGame(pin) {
     res.forEach(r => {
       u[`players/${r.p.id}/${r.ok ? 'right' : 'wrong'}`] = (r.p[r.ok ? 'right' : 'wrong'] || 0) + 1;
       if (r.ok) u[`players/${r.p.id}/score`] = r.p.score + 10;
+      else if (R.key) u[`players/${r.p.id}/miss/${R.key}`] = (r.p.miss[R.key] || 0) + 1;
       if (!spared && losers.includes(r)) u[`players/${r.p.id}/hearts`] = r.p.hearts - 1;
     });
     const names = losers.map(r => `${r.p.avatar} ${r.p.name}`).join(', ');
@@ -473,6 +493,7 @@ function hostGame(pin) {
           <div class="pin">${fmtPin(pin)}</div>
           <div class="linkrow"><code id="link">${esc(joinUrl(pin))}</code><button id="copy" class="ghost small">📋 Copy</button></div>
           <div class="modebadge">${MODES[modeOf()]}</div>
+          ${game.review ? `<div class="modebadge rv">🔁 Review round: missed words only (${toArr(game.reviewAll).length})</div>` : ''}
           <div class="sub">${game.deck ? `📚 ${game.qcount} questions · ${game.types.map(t => QTYPES[t]?.split(' ')[0] || '').join(' ')}` : `${game.qcount || game.questions?.length || 0} questions`} · ${Math.round(game.duration / 60)} min</div>
           <div id="lobby" class="lobby"></div>
           <button id="start" class="big">▶️ Start!</button>
@@ -519,20 +540,61 @@ function hostGame(pin) {
           <table class="res"><tr><th>#</th><th>Name</th><th>Points</th><th>✅ Right</th><th>❌ Wrong</th><th>Score</th></tr>
           ${list.map((p, i) => `<tr><td>${medal(i)}</td><td>${p.avatar} ${esc(p.name)}</td><td><b>${p.score}</b></td><td>${p.right}</td><td>${p.wrong}</td><td>${p.right + p.wrong ? Math.round(p.right * 100 / (p.right + p.wrong)) + '%' : '–'}</td></tr>`).join('')}
           </table>
-          <button id="again" class="big">🔁 Play again (same players)</button>
+          <div id="review" class="review"></div>
+          <div class="lbl">🎮 Next round mode</div>
+          <div class="chips" id="nextMode">${Object.entries(MODES).map(([k, v]) => `<button data-mode="${k}" class="chip ${k === modeOf() ? 'on' : ''}">${v}</button>`).join('')}</div>
+          <button id="redo" class="big" hidden>📝 Play again: ONLY missed words</button>
+          <button id="again" class="big ghost2">🔁 Play again: all words</button>
           <button id="newroom" class="ghost">🆕 New game</button>
         </div>`;
-      $('#again').onclick = () => {
-        const u = { status: 'lobby', endsAt: null, startedAt: null, events: null, round: null };
-        playersOf(game).forEach(p => { u[`players/${p.id}/score`] = 0; u[`players/${p.id}/right`] = 0; u[`players/${p.id}/wrong`] = 0; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; });
+      let nextMode = modeOf();
+      $('#nextMode').onclick = e => {
+        const b = e.target.closest('[data-mode]'); if (!b) return;
+        nextMode = b.dataset.mode;
+        $('#nextMode').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b));
+      };
+      const restart = review => {
+        const ps = playersOf(game), all = classMiss(ps).map(([k]) => k);
+        const u = { status: 'lobby', endsAt: null, startedAt: null, events: null, round: null, mode: nextMode, review: review || null, reviewAll: review ? all : null };
+        ps.forEach(p => {
+          u[`players/${p.id}/score`] = 0; u[`players/${p.id}/right`] = 0; u[`players/${p.id}/wrong`] = 0; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null;
+          u[`players/${p.id}/redo`] = review && missKeys(p).length ? missKeys(p) : null; u[`players/${p.id}/miss`] = null;
+        });
         api.update(P, u);
       };
+      $('#again').onclick = () => restart(false);
+      $('#redo').onclick = () => restart(true);
       $('#newroom').onclick = hostSetup;
+      reviewSig = null;
     }
+  }
+
+  // ----- Từ sai: cả lớp + từng em, sau khi kết thúc -----
+  async function fillReview(list) {
+    const sig = JSON.stringify(list.map(p => [p.id, p.miss]));
+    if (sig === reviewSig || !$('#review')) return;
+    reviewSig = sig;
+    const d = game.deck ? await loadDeck(game.deck).catch(() => null) : null;
+    const box = $('#review'); if (!box) return;
+    const top = classMiss(list);
+    $('#redo').hidden = !top.length;
+    if (!top.length) { box.innerHTML = '<div class="msg good">🎉 No mistakes — nothing to review!</div>'; return; }
+    box.innerHTML = `
+      <h2>📝 Words to review</h2>
+      <div class="lbl">Whole class · most missed first</div>
+      <ol class="misslist">${top.map(([k, n]) => `<li>${missHtml(d, game, k)}${n > 1 ? ` <span class="mcount">×${n}</span>` : ''}</li>`).join('')}</ol>
+      <div class="missgrid">${list.map(p => { const ks = missKeys(p); return `<div class="missbox"><div class="mhead">${p.avatar} ${esc(p.name)} <small>${ks.length}</small></div>${ks.length ? `<ul>${ks.map(k => `<li>${missHtml(d, game, k)}</li>`).join('')}</ul>` : '<div class="sub">🎉 No mistakes</div>'}</div>`; }).join('')}</div>
+      <button id="copyMiss" class="ghost small">📋 Copy the list</button>`;
+    $('#copyMiss').onclick = () => {
+      const txt = ['Words to review – ' + game.title, ...top.map(([k], i) => `${i + 1}. ${htmlText(missHtml(d, game, k))}`), '',
+        ...list.map(p => `${p.name}: ${missKeys(p).map(k => htmlText(missHtml(d, game, k))).join('; ') || '-'}`)].join('\n');
+      navigator.clipboard?.writeText(txt).then(() => toast('📋 Copied'));
+    };
   }
 
   function update() {
     const list = playersOf(game);
+    if (view === 'ended') return fillReview(list);
     if (view === 'lobby') {
       $('#lobby').innerHTML = list.length
         ? list.map(p => `<div class="pchip ${p.online ? '' : 'off'} ${seenChips.has(p.id) ? '' : 'new'}"><span>${p.avatar}</span>${esc(p.name)}<button data-kick="${esc(p.id)}" title="Remove">×</button></div>`).join('')
@@ -637,7 +699,7 @@ function playerGame(pin) {
   };
 
   const leave = msg => { stopAll(); joinView(pin, msg); };
-  const myInfo = () => playersOf(game).find(p => p.id === me) || { name: '', avatar: '🙂', score: 0, right: 0, wrong: 0 };
+  const myInfo = () => playersOf(game).find(p => p.id === me) || { name: '', avatar: '🙂', score: 0, right: 0, wrong: 0, miss: {} };
   const who = p => `${p.avatar} ${p.name}`;
 
   controls(false);
@@ -688,6 +750,7 @@ function playerGame(pin) {
           <div class="bigav">${m.avatar}</div>
           <h2>Hi ${esc(m.name)}! 👋</h2>
           <div class="sub">You are in game <b>${fmtPin(pin)}</b>. Wait for your teacher…</div>
+          ${game.review ? `<div class="modebadge rv">📝 Review round: ${toArr(game.players?.[me]?.redo).length >= 3 ? 'YOUR missed words' : 'the class’s missed words'}</div>` : ''}
           <div class="dots"><span></span><span></span><span></span></div>
           <div id="lobby" class="lobby"></div>
           <button id="quit" class="ghost small">Leave</button>
@@ -718,16 +781,29 @@ function playerGame(pin) {
           <div class="bigmedal">${rank < 3 ? medal(rank) : '🎉'}</div>
           <h2>You are #${rank + 1} of ${list.length}</h2>
           <div class="sub">💰 <b>${m.score}</b> points · ✅ ${m.right} right · ❌ ${m.wrong} wrong</div>
+          <div id="mymiss"></div>
           ${podiumHtml(list)}
           <div class="sub">Wait for the next game, or</div>
           <button id="quit" class="ghost small">Leave</button>
         </div>`;
       $('#quit').onclick = async () => { try { await api.remove(MY); } catch (_) {} leave(''); };
+      myMissSig = null;
     }
+  }
+  let myMissSig = null;
+  async function fillMyMiss() {
+    const ks = missKeys(myInfo()), sig = ks.join('|');
+    if (sig === myMissSig || !$('#mymiss')) return;
+    myMissSig = sig;
+    const d = game.deck ? await loadDeck(game.deck).catch(() => null) : null;
+    const box = $('#mymiss'); if (!box) return;
+    box.innerHTML = ks.length ? `<div class="missbox mine"><div class="mhead">📝 Write these down (${ks.length}):</div><ul>${ks.map(k => `<li>${missHtml(d, game, k)}</li>`).join('')}</ul></div>`
+      : '<div class="msg good">🎉 No mistakes!</div>';
   }
 
   function update() {
     const list = playersOf(game);
+    if (view === 'ended') return fillMyMiss();
     if (view === 'lobby') {
       $('#lobby').innerHTML = list.map(p => `<div class="pchip ${p.id === me ? 'me' : ''} ${seenChips.has(p.id) ? '' : 'new'}"><span>${p.avatar}</span>${esc(p.name)}</div>`).join('');
       if (seenChips.size && list.some(p => !seenChips.has(p.id))) sfx('pop');
@@ -756,7 +832,7 @@ function playerGame(pin) {
       return;
     }
     if (modeOf() === 'race' && myInfo().score >= GOAL) { stage.innerHTML = '<div class="msg good">🏴‍☠️ You reached the treasure island! 💰</div>'; return; }
-    const pool = game.deck ? deckPool(deck, game.cats || [], game.types?.length ? game.types : ['pic']) : (game.questions || []);
+    const pool = reviewPool(game.deck ? deckPool(deck, game.cats || [], game.types?.length ? game.types : ['pic']) : textPool(game.questions), game, me);
     if (!pool.length) { stage.innerHTML = '<div class="msg">No questions yet</div>'; return; }
     if (qi >= order.length) {
       const last = order[order.length - 1];
@@ -765,7 +841,8 @@ function playerGame(pin) {
       qi = 0;
     }
     const item = pool[order[qi++]];
-    const Q = game.deck ? makeDeckQ(deck, item, game.types?.length ? game.types : ['pic'], game.cats || []) : textQuestion(item);
+    const Q = game.deck ? makeDeckQ(deck, item, game.types?.length ? game.types : ['pic'], game.cats || []) : textQuestion(item.item);
+    Q.key = item.key;
     phase = 'q';
     if (Q.spell) return spellQuestion(stage, Q);
     const opts = Q.opts;
@@ -818,7 +895,7 @@ function playerGame(pin) {
   }
 
   function afterAnswer(stage, ok, Q) {
-    bumpStat(ok ? 'right' : 'wrong');
+    bumpStat(ok ? 'right' : 'wrong', ok ? null : Q.key);
     sfx(ok ? 'correct' : 'wrong');
     const race = modeOf() === 'race';
     if (ok) setTimeout(() => { if (phase === 'answered' && $('#stage') === stage) (race ? raceStep() : showChests()); }, 650);
@@ -1029,8 +1106,13 @@ function playerGame(pin) {
     });
   }
 
-  function bumpStat(k) {
-    return api.transaction(MY, p => { if (p === null) return null; if (!p.name) return; p[k] = (p[k] || 0) + 1; return p; });
+  function bumpStat(k, missKey) {
+    return api.transaction(MY, p => {
+      if (p === null) return null; if (!p.name) return;
+      p[k] = (p[k] || 0) + 1;
+      if (missKey) { p.miss = p.miss || {}; p.miss[missKey] = (p.miss[missKey] || 0) + 1; }
+      return p;
+    });
   }
   async function changeScore(fn) {
     let before = 0, after = 0;
