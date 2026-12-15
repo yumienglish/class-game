@@ -1,11 +1,13 @@
 import { connect } from './backend.js?v=2';
 import { sfx, music, musicSpeed, controls } from './sound.js?v=1';
+import { SeaRace } from './race2d.js?v=2';
 
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const AVATARS = ['🐱', '🐶', '🐼', '🦊', '🐸', '🐵', '🐧', '🐰', '🐯', '🦄', '🐙', '🐲', '🦖', '🐝', '🦉', '🐨'];
 const COLORS = ['#ff7a93', '#2fb59c', '#f5a031', '#7b8cff'];
 const SHAPES = ['▲', '◆', '●', '■'];
+const RACE_COLORS = ['#e0364f', '#0b8f78', '#c96400', '#4352d1'];
 
 const store = s => ({
   get(k, d) { try { const v = s.getItem('classgame.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -30,7 +32,7 @@ How ___ apples are there? | many | much | any | lot`;
 
 let api;
 let unsubs = [], timers = [];
-function stopAll() { unsubs.forEach(u => { try { u(); } catch {} }); unsubs = []; timers.forEach(clearInterval); timers = []; }
+function stopAll() { document.body.classList.remove('seamode'); unsubs.forEach(u => { try { u(); } catch {} }); unsubs = []; timers.forEach(clearInterval); timers = []; }
 const listen = (p, cb) => unsubs.push(api.listen(p, cb));
 const every = (ms, fn) => timers.push(setInterval(fn, ms));
 
@@ -215,31 +217,11 @@ function renderBoard(el, list, me, rowH = 58) {
   [...el.children].forEach(c => { if (!keep.has(c.dataset.id)) c.remove(); });
 }
 
-// ---------- Bản đồ đua thuyền ----------
-function renderRace(el, list, me) {
+// ---------- Bản đồ đua thuyền (canvas 2D, race2d.js) ----------
+function renderRace(el, list, me, track = false) {
   if (!el) return;
-  if (!el.dataset.ready) {
-    el.dataset.ready = 1;
-    el.innerHTML = `<div class="sea"><div class="isl i1">🏝️</div><div class="isl i2">🌋</div><div class="isl i3">🏝️</div><div class="goal">🏴‍☠️<br>💰</div><div class="lanes"></div></div>`;
-  }
-  const lanes = el.querySelector('.lanes'), keep = new Set();
-  list.forEach((p, i) => {
-    keep.add(p.id);
-    let r = lanes.querySelector(`[data-id="${CSS.escape(p.id)}"]`);
-    if (!r) {
-      r = document.createElement('div'); r.className = 'lane'; r.dataset.id = p.id;
-      r.innerHTML = '<span class="lnm"></span><span class="ship"><span class="sav"></span><span class="sb">⛵</span><b class="sst"></b></span>';
-      lanes.appendChild(r);
-    }
-    r.style.order = i;
-    r.classList.toggle('me', p.id === me);
-    r.querySelector('.lnm').textContent = p.name;
-    r.querySelector('.sav').textContent = p.avatar;
-    const st = r.querySelector('.sst');
-    if (st.textContent !== String(p.score)) { st.textContent = p.score; r.classList.remove('bump'); void r.offsetWidth; r.classList.add('bump'); }
-    r.querySelector('.ship').style.left = `calc(${Math.min(1, p.score / GOAL) * 86}% )`;
-  });
-  [...lanes.children].forEach(c => { if (!keep.has(c.dataset.id)) c.remove(); });
+  if (!el._scene) { el.innerHTML = '<canvas class="seacv"></canvas>'; el._scene = new SeaRace(el.firstChild, { goal: GOAL, track }); }
+  el._scene.update(list, me);
 }
 const heartsHtml = n => '❤️'.repeat(Math.max(0, n)) + '🖤'.repeat(Math.max(0, HEARTS - n));
 
@@ -483,6 +465,7 @@ function hostGame(pin) {
   });
 
   function build(from) {
+    document.body.classList.remove('seamode');
     if (view === 'lobby') {
       ending = false;
       music('lobby');
@@ -518,6 +501,7 @@ function hostGame(pin) {
       if (from === 'lobby') sfx('start');
       svShown = '';
       const md = modeOf();
+      document.body.classList.toggle('seamode', md === 'race');
       $app.innerHTML = `
         <div class="hplay ${md === 'treasure' ? '' : 'wide'}">
           <div class="htop"><div class="htitle">${MODES[md].split(' ')[0]} ${esc(game.title)}</div><div class="hpin">PIN ${fmtPin(pin)}</div><div id="htimer" class="htimer"></div></div>
@@ -606,7 +590,7 @@ function hostGame(pin) {
       if (md === 'race') {
         renderRace($('#race'), list);
         const win = list.find(p => p.score >= GOAL);
-        if (win && !ending) { ending = true; api.update(P, { status: 'ended' }); }
+        if (win && !ending) { ending = true; sfx('jackpot'); setTimeout(() => api.update(P, { status: 'ended' }), 3200); }
       } else if (md === 'survival') {
         const R = game.round;
         const key = R ? R.n + R.state : '';
@@ -742,6 +726,7 @@ function playerGame(pin) {
 
   function build(from) {
     const m = myInfo();
+    document.body.classList.remove('seamode');
     controls(false);
     if (view === 'lobby') {
       phase = null; order = []; qi = 0;
@@ -759,13 +744,17 @@ function playerGame(pin) {
     } else if (view === 'playing') {
       if (from === 'lobby') sfx('start');
       svKey = ''; streak = 0;
+      const race = modeOf() === 'race';
+      document.body.classList.toggle('seamode', race);
       $app.innerHTML = `
         <div class="pbar"><span class="pme">${m.avatar} ${esc(m.name)}</span><span id="prank" class="prank"></span><span id="pscore" class="pscore"></span><span id="ptimer" class="ptimer"></span></div>
+        ${race ? '<div id="ptrack" class="ptrack"></div>' : ''}
         <div id="stage" class="stage"></div>
         <div class="mini"><div id="board" class="board"></div></div>`;
       controls(false, $('.pbar'));
       if (modeOf() !== 'survival') nextQuestion();
     } else if (view === 'timeup') {
+      document.body.classList.remove('seamode');
       if (from === 'playing') sfx('timeup');
       $app.innerHTML = `
         <div class="card center">
@@ -813,6 +802,7 @@ function playerGame(pin) {
       const i = list.findIndex(p => p.id === me);
       if ($('#prank')) $('#prank').textContent = medal(i);
       if (view === 'playing' && modeOf() === 'survival') svRender();
+      if (view === 'playing' && modeOf() === 'race') renderRace($('#ptrack'), list, me, true);
       const ps = $('#pscore');
       if (ps) {
         const sc = list[i]?.score || 0;
@@ -845,10 +835,10 @@ function playerGame(pin) {
     Q.key = item.key;
     phase = 'q';
     if (Q.spell) return spellQuestion(stage, Q);
-    const opts = Q.opts;
+    const opts = Q.opts, cols = modeOf() === 'race' ? RACE_COLORS : COLORS;
     stage.innerHTML = `
       <div class="qcard">${Q.prompt}</div>
-      <div class="answers ${Q.pics ? 'pics' : ''}">${opts.map((o, i) => `<button class="ans ${Q.pics ? 'pic' : ''}" data-i="${i}" style="--c:${COLORS[i]}">${Q.pics ? '' : `<span class="shape">${SHAPES[i]}</span>`}<span>${o.html}</span></button>`).join('')}</div>
+      <div class="answers ${Q.pics ? 'pics' : ''}">${opts.map((o, i) => `<button class="ans ${Q.pics ? 'pic' : ''}" data-i="${i}" style="--c:${cols[i]}">${Q.pics ? '' : `<span class="shape">${SHAPES[i]}</span>`}<span>${o.html}</span></button>`).join('')}</div>
       <div id="after"></div>`;
     stage.querySelectorAll('.ans').forEach(b => b.onclick = () => answer(+b.dataset.i));
 
@@ -902,7 +892,8 @@ function playerGame(pin) {
     else {
       streak = 0;
       const after = $('#after');
-      after.innerHTML = `<div class="msg bad">❌ Oops! The answer is: ${Q.answer}${race ? '<br>⚓ Anchor down! Wait 3 seconds…' : ''}</div>`;
+      after.innerHTML = `<div class="msg bad">❌ Oops! The answer is: ${Q.answer}${race ? '<div class="anchor"><span>⚓</span> Anchor down! Wait…<i><b></b></i></div>' : ''}</div>`;
+      if (race) { stage.classList.remove('rock'); void stage.offsetWidth; stage.classList.add('rock'); }
       nextButton(after, race ? 3000 : 1500);
     }
   }
@@ -916,6 +907,7 @@ function playerGame(pin) {
     { type: 'step', n: 3, w: 5, icon: '🏝️', label: 'Shortcut! +3' },
     { type: 'none', w: 13, icon: '🕸️', label: 'Empty bottle' },
   ];
+  const BOTTLE_SVG = `<svg viewBox="0 0 60 100" class="bsvg"><rect x="24" y="4" width="12" height="12" rx="3" fill="#a0703c"/><path d="M22 16h16v14c10 6 14 14 14 24v34a8 8 0 0 1-8 8H16a8 8 0 0 1-8-8V54c0-10 4-18 14-24z" fill="rgba(140,220,200,.55)" stroke="#2c8f7a" stroke-width="3"/><path d="M14 50h32v30H14z" fill="#f6e3b4" transform="rotate(-8 30 65)"/><path d="M18 58h22M18 64h20M18 70h16" stroke="#b08a50" stroke-width="2" transform="rotate(-8 30 65)"/><path d="M14 40c2-4 5-7 8-8" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"/></svg>`;
   const rollBottle = () => { let r = Math.random() * BOTTLES.reduce((s, p) => s + p.w, 0); for (const p of BOTTLES) if ((r -= p.w) < 0) return p; return BOTTLES[0]; };
   async function raceStep() {
     phase = 'chest';
@@ -927,7 +919,7 @@ function playerGame(pin) {
     const stage = $('#stage');
     stage.innerHTML = `
       <div class="msg good">✅ Correct! ⛵ +1 step${bonus ? ' · 🔥 3 in a row: +1 more!' : ''}<br>Pick a message bottle 👇</div>
-      <div class="chests">${[0, 1, 2].map(i => `<button class="chest bottle" data-i="${i}">🍾</button>`).join('')}</div>
+      <div class="chests">${[0, 1, 2].map(i => `<button class="chest bottle" data-i="${i}">${BOTTLE_SVG}</button>`).join('')}</div>
       <div id="after"></div>`;
     sfx('chests');
     stage.querySelectorAll('.chest').forEach(b => b.onclick = async () => {

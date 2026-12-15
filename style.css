@@ -259,3 +259,51 @@ u.fill { color: var(--mint-dd); text-decoration-thickness: 3px; }
 .missbox.mine { margin: 10px 0; font-size: 1.05rem; }
 .modebadge.rv { background: #fff3c4; color: #7a5a00; }
 .big.ghost2 { background: #fff; color: var(--ink); border: 2px solid #f0d3c6; box-shadow: 0 4px 0 #f0d3c6; }
+
+/* ===== 🚢 Ship race v8: biển 2D + chữ to (cô 15/12) ===== */
+.race { margin: 10px 0; }
+.race .seacv, .ptrack .seacv { display: block; width: 100%; border-radius: 22px; box-shadow: 0 6px 0 #0a4f85, 0 14px 30px rgba(0, 40, 80, .25); }
+body.seamode { background: linear-gradient(180deg, #8fd8ff 0, #4fb8ea 38%, #1b84c4 100%) fixed; }
+body.seamode::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: -1; opacity: .5;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='60'%3E%3Cpath d='M0 30 Q30 10 60 30 T120 30 T180 30 T240 30' fill='none' stroke='white' stroke-opacity='.35' stroke-width='3'/%3E%3C/svg%3E") 0 0 / 240px 60px;
+  animation: seaflow 9s linear infinite; }
+@keyframes seaflow { to { background-position: 240px 60px; } }
+body.seamode .htitle, body.seamode .pme, body.seamode .hplay > .sub { color: #fff; text-shadow: 0 2px 3px rgba(0, 30, 60, .45); }
+body.seamode .hplay > .sub { font-size: 1.25rem; text-align: center; }
+body.seamode .ev { font-size: 1.15rem; }
+.ptrack { margin: 0 0 12px; }
+body.seamode .stage .qcard { background: #fff8e4; border: 4px solid #c99a5b; box-shadow: 0 6px 0 #8a5a2b, 0 12px 24px rgba(0, 30, 60, .25); padding: 26px 20px; }
+body.seamode .stage .qtext { font-size: clamp(1.8rem, 6.4vw, 2.8rem); line-height: 1.25; color: #2b1a10; }
+body.seamode .stage .qtext.def { font-size: clamp(1.5rem, 5vw, 2.2rem); font-style: normal; }
+body.seamode .stage .qsub { font-size: clamp(1.05rem, 3.6vw, 1.35rem); color: #8a5a2b; }
+body.seamode .stage .qimg { height: clamp(170px, 32vh, 260px); }
+body.seamode .stage .answers { gap: 14px; }
+body.seamode .stage .ans:not(.pic) { min-height: 104px; font-size: clamp(1.45rem, 5.2vw, 2.1rem); font-weight: 800; line-height: 1.2; padding: 12px 18px;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, .28); border: 3px solid rgba(255, 255, 255, .55); box-shadow: 0 7px 0 rgba(0, 0, 0, .28); }
+body.seamode .stage .ans .shape { font-size: 1.3rem; }
+body.seamode .stage .ans:hover:not(:disabled) { filter: brightness(1.08); }
+body.seamode .stage .ans.right { box-shadow: 0 0 0 5px #fff, 0 0 0 10px #22c55e, 0 0 30px 10px rgba(255, 255, 255, .7); }
+@media (max-width: 520px) { body.seamode .stage .ans:not(.pic) { min-height: 74px; } }
+body.seamode .stage .msg { font-size: 1.3rem; }
+body.seamode .stage .msg.good { background: #e3fbef; }
+body.seamode .stage .sl { width: 40px; height: 50px; font-size: 1.9rem; }
+body.seamode .stage .tile { width: 58px; height: 62px; font-size: 1.9rem; }
+.stage.rock { animation: rock .6s; }
+@keyframes rock { 15% { transform: rotate(-2deg) translateX(-8px); } 35% { transform: rotate(2deg) translateX(8px); } 55% { transform: rotate(-1deg) translateX(-4px); } 75% { transform: rotate(.5deg); } }
+.anchor { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; }
+.anchor span { font-size: 2rem; display: inline-block; animation: drop .7s cubic-bezier(.4, 1.6, .6, 1); }
+.anchor i { display: block; width: 120px; height: 10px; background: #fff; border-radius: 6px; overflow: hidden; }
+.anchor i b { display: block; height: 100%; background: #e0364f; animation: drain 3s linear forwards; }
+@keyframes drop { from { transform: translateY(-40px); opacity: 0; } }
+@keyframes drain { from { width: 100%; } to { width: 0; } }
+/* chai thư */
+.chest.bottle { background: radial-gradient(ellipse at 50% 85%, #7fd0f5 0 40%, #d8f2ff 41%); box-shadow: 0 6px 0 #4aa3d6; animation: floaty 2.2s ease-in-out infinite; }
+.chest.bottle:nth-child(2) { animation-delay: .4s; } .chest.bottle:nth-child(3) { animation-delay: .8s; }
+.bsvg { width: 52%; height: auto; transform: rotate(-18deg); filter: drop-shadow(0 4px 2px rgba(0, 0, 0, .2)); }
+.chest.bottle.open { animation: none; background: #fff8e4; box-shadow: 0 6px 0 #c99a5b; }
+.chest.bottle.picked { background: #fff1c2; box-shadow: 0 6px 0 #e0a92c, 0 0 0 4px #fff; animation: reveal .5s; }
+.chest.bottle small { font-size: 1.05rem; font-weight: 800; }
+.chest.bottle .pi { font-size: 3rem; }
+@keyframes floaty { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-10px) rotate(3deg); } }
+body.seamode .stage .target { font-size: 1.3rem; }
+body.seamode .mini { background: rgba(255, 255, 255, .8); }
