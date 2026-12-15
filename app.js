@@ -403,7 +403,8 @@ function hostSetup() {
   let mins = LS.get('mins', 5);
   let deckTypes = LS.get('deckTypes', Object.keys(QTYPES));
   let deckCats = LS.get('deckCats', null);
-  let mode = MODES[LS.get('mode', 'treasure')] ? LS.get('mode', 'treasure') : 'treasure';
+  const qMode = new URLSearchParams(location.search).get('mode');
+  let mode = MODES[qMode] ? qMode : MODES[LS.get('mode', 'treasure')] ? LS.get('mode', 'treasure') : 'treasure';
   let deck = null;
   music(null); controls(true);
   $app.innerHTML = `
