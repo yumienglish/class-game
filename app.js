@@ -1,5 +1,5 @@
 import { connect } from './backend.js?v=2';
-import { sfx, music, musicSpeed, controls } from './sound.js?v=1';
+import { sfx, music, musicSpeed, controls } from './sound.js?v=2';
 import { SeaRace } from './race2d.js?v=2';
 
 const $app = document.getElementById('app');
@@ -860,7 +860,7 @@ function playerGame(pin) {
     stage.innerHTML = `
       <div class="qcard">${Q.prompt}<div class="slots" id="slots"></div></div>
       <div class="tiles" id="tiles">${tiles.map((t, k) => `<button class="tile" data-k="${k}">${esc(t.c)}</button>`).join('')}</div>
-      <div class="row"><button id="undo" class="ghost small">⌫ Undo</button><button id="clear" class="ghost small">✖ Clear</button></div>
+      <div class="undobar"><button id="undo" class="undo">⌫ Undo</button></div>
       <div id="after"></div>`;
     const draw = () => {
       let p = 0;
@@ -881,7 +881,6 @@ function playerGame(pin) {
       }
     };
     $('#undo').onclick = () => { if (phase === 'q' && picked.length) { picked.pop(); draw(); } };
-    $('#clear').onclick = () => { if (phase === 'q') { picked.length = 0; draw(); } };
   }
 
   function afterAnswer(stage, ok, Q) {

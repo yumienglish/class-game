@@ -14,10 +14,36 @@ function ensure() {
   comp.connect(master); master.connect(ctx.destination);
   sfxBus = ctx.createGain(); sfxBus.gain.value = 0.55; sfxBus.connect(comp);
   musicBus = ctx.createGain(); musicBus.gain.value = musicOn ? 0.22 : 0; musicBus.connect(comp);
+  SFX_FILES.forEach(load);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   return ctx;
 }
+// ---------- File âm thanh thật (CC0: Kenney.nl + OpenGameArt, xem audio/CREDITS.txt) ----------
+const AUDIO = new URL('./audio/', import.meta.url).href;
+const SFX_FILES = ['correct', 'wrong', 'start', 'coins', 'jackpot', 'magic', 'steal', 'lose', 'robbed', 'timeup', 'click', 'pop', 'chests', 'open', 'swap', 'empty', 'tick'];
+const COMBO = { win: [['jackpot', 0], ['start', 0.95]], coin: [['coins', 0]] };
+const MUSIC_FILES = { lobby: 'music-lobby', game: 'music-game' };
+const bufs = {}, loading = {};
+function load(name) {
+  if (bufs[name]) return Promise.resolve(bufs[name]);
+  if (loading[name] || !ctx) return loading[name];
+  return loading[name] = fetch(AUDIO + name + '.mp3?v=1').then(r => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+    .then(a => new Promise((res, rej) => ctx.decodeAudioData(a, res, rej)))
+    .then(b => { bufs[name] = b; return b; }).catch(() => { loading[name] = null; return null; });
+}
+function playBuf(b, t, bus, vol = 1, loop = false) {
+  const s = ctx.createBufferSource(), g = ctx.createGain();
+  s.buffer = b; s.loop = loop; g.gain.value = vol; s.connect(g).connect(bus); s.start(t);
+  return { s, g };
+}
+function playFile(name, t) {
+  const parts = COMBO[name] || [[name, 0]];
+  if (!parts.every(([n]) => bufs[n])) return false;
+  parts.forEach(([n, d]) => playBuf(bufs[n], t + d, sfxBus, 0.95));
+  return true;
+}
+
 // Trình duyệt chỉ cho phát tiếng sau khi người dùng chạm/bấm lần đầu.
 function unlock() { if (ensure() && ctx.state === 'suspended') ctx.resume(); }
 ['pointerdown', 'touchstart', 'keydown'].forEach(e => addEventListener(e, unlock, { capture: true, passive: true }));
@@ -70,8 +96,8 @@ const FX = {
   },
 };
 export function sfx(name) {
-  if (muted || !FX[name] || !ensure() || ctx.state !== 'running') return;
-  try { FX[name](ctx.currentTime + 0.01); } catch {}
+  if (muted || !(FX[name] || COMBO[name] || SFX_FILES.includes(name)) || !ensure() || ctx.state !== 'running') return;
+  try { if (!playFile(name, ctx.currentTime + 0.01)) FX[name](ctx.currentTime + 0.01); } catch {}
 }
 
 // ---------- Nhạc nền (8 nốt mỗi ô nhịp, lặp 8 ô) ----------
@@ -104,14 +130,30 @@ function schedule() {
   if (nextT < ctx.currentTime) nextT = ctx.currentTime + 0.05; // tab bị ẩn → bỏ qua, không phát dồn
   while (nextT < ctx.currentTime + 0.15) { playStep(step++, nextT, len); nextT += len; }
 }
-export function music(name) {
-  if ((song && song.name === name) || (!song && !name)) return;
+function synthMusic(name) {
   clearInterval(timer); timer = null; song = null;
   if (!name || !SONGS[name]) return;
-  song = { ...SONGS[name], name }; step = 0; speed = 1; nextT = 0;
+  song = { ...SONGS[name], name }; step = 0; nextT = 0;
   ensure(); timer = setInterval(schedule, 30);
 }
-export function musicSpeed(x) { speed = x; }
+// nhạc nền thật (file mp3, lặp), file lỗi → nhạc tự tạo
+let mName = null, mNode = null;
+export function music(name) {
+  if (name === mName) return;
+  mName = name || null; speed = 1;
+  synthMusic(null);
+  if (mNode) { const n = mNode; mNode = null; try { n.g.gain.setTargetAtTime(0, ctx.currentTime, 0.3); n.s.stop(ctx.currentTime + 1.5); } catch {} }
+  if (!name || !ensure()) return;
+  const file = MUSIC_FILES[name];
+  if (!file) return synthMusic(name);
+  load(file).then(b => {
+    if (mName !== name) return;
+    if (!b) return synthMusic(name);
+    mNode = playBuf(b, ctx.currentTime + 0.05, musicBus, 0.0001, true);
+    mNode.g.gain.setTargetAtTime(2, ctx.currentTime + 0.05, 0.6);
+  });
+}
+export function musicSpeed(x) { speed = x; if (mNode) mNode.s.playbackRate.value = x; }
 
 // ---------- Nút bật/tắt ----------
 export function controls(withMusic, parent = document.body) {

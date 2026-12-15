@@ -307,3 +307,6 @@ body.seamode .stage .tile { width: 58px; height: 62px; font-size: 1.9rem; }
 @keyframes floaty { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-10px) rotate(3deg); } }
 body.seamode .stage .target { font-size: 1.3rem; }
 body.seamode .mini { background: rgba(255, 255, 255, .8); }
+/* ⌫ Undo: 1 nút to bên trái (cô 15/12: bỏ Clear) */
+.undobar { display: flex; justify-content: flex-start; margin: 4px 0 10px; }
+.undo { font-size: 1.3rem; padding: 12px 26px; background: #fff; border: 3px solid #f0d3c6; box-shadow: 0 4px 0 #f0d3c6; }

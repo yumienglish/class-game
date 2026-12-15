@@ -1,0 +1,4 @@
+Audio in this folder is CC0 (public domain):
+- Sound effects: Kenney.nl "Music Jingles" + "Interface Sounds" (CC0) - https://kenney.nl
+- music-game.mp3: "Pirate Game Tune" (CC0) - https://opengameart.org/content/pirate-game-tune
+- music-lobby.mp3: "Pirate Ship Theme Loop" (CC0) - https://opengameart.org/content/pirate-ship-theme-loop
