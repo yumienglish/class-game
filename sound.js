@@ -86,6 +86,8 @@ const FX = {
   empty: t => { tone(160, t, 0.22, { type: 'sine', vol: 0.45, slide: 60 }); tone(420, t + 0.15, 0.4, { type: 'triangle', vol: 0.12, slide: 280, vib: 20 }); },
   robbed: t => { for (let i = 0; i < 3; i++) { tone(N(81), t + i * 0.26, 0.12, { type: 'square', vol: 0.15 }); tone(N(76), t + i * 0.26 + 0.13, 0.12, { type: 'square', vol: 0.15 }); } },
   tick: t => tone(1250, t, 0.04, { type: 'square', vol: 0.07 }),
+  boom: t => { noise(t, 1.4, { type: 'lowpass', f: 2200, to: 60, vol: 1, q: 0.4 }); tone(110, t, 0.9, { type: 'sine', vol: 0.9, slide: 28 }); noise(t, 0.18, { f: 3500, vol: 0.5, q: 0.6 }); noise(t + 0.25, 0.9, { type: 'highpass', f: 4000, vol: 0.06 }); },
+  hit: t => { noise(t, 0.12, { f: 1600, to: 300, vol: 0.55, q: 1.2 }); tone(240, t, 0.14, { type: 'square', vol: 0.14, slide: 80 }); tone(N(88), t + 0.06, 0.1, { type: 'triangle', vol: 0.1 }); },
   timeup: t => { seq(t, [84, 79, 76, 72], 0.12, { type: 'square', vol: 0.17, len: 0.18 }); tone(N(60), t + 0.5, 0.7, { type: 'triangle', vol: 0.3 }); },
   win: t => {
     for (let i = 0; i < 22; i++) noise(t + i * 0.055, 0.05, { f: 1200, vol: 0.05 + i * 0.012, q: 0.7 });

@@ -1,5 +1,5 @@
 import { connect } from './backend.js?v=2';
-import { sfx, music, musicSpeed, controls } from './sound.js?v=2';
+import { sfx, music, musicSpeed, controls } from './sound.js?v=3';
 import { SeaRace } from './race2d.js?v=2';
 
 const $app = document.getElementById('app');
@@ -32,7 +32,7 @@ How ___ apples are there? | many | much | any | lot`;
 
 let api;
 let unsubs = [], timers = [];
-function stopAll() { document.body.classList.remove('seamode'); unsubs.forEach(u => { try { u(); } catch {} }); unsubs = []; timers.forEach(clearInterval); timers = []; }
+function stopAll() { setTheme(null); unsubs.forEach(u => { try { u(); } catch {} }); unsubs = []; timers.forEach(clearInterval); timers = []; }
 const listen = (p, cb) => unsubs.push(api.listen(p, cb));
 const every = (ms, fn) => timers.push(setInterval(fn, ms));
 
@@ -51,7 +51,7 @@ const medal = i => ['🥇', '🥈', '🥉'][i] || '#' + (i + 1);
 const joinUrl = pin => location.origin + location.pathname + '?pin=' + pin + (api.local ? '&demo' : '');
 const playersOf = g => Object.entries(g?.players || {})
   .filter(([, p]) => p && p.name)
-  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null, miss: p.miss || {}, redo: p.redo || null }))
+  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null, miss: p.miss || {}, redo: p.redo || null, team: p.team ?? null, booms: p.booms || 0, pass: p.pass || null }))
   .sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
 
 // ---------- Bộ từ vựng có tranh ----------
@@ -62,13 +62,50 @@ const DECKS = {
 const QTYPES = { pic: '🖼️ Picture → word', vi: '💬 Vietnamese → word', def: '📖 Meaning → word', word2pic: '🔤 Word → picture',
   en2vi: '🇻🇳 Word → Vietnamese', spell: '🔠 Spell it', form: '🧩 Word form', col: '🔗 Collocation' };
 const WORD_TYPES = ['pic', 'vi', 'def', 'word2pic', 'en2vi', 'spell'];
-const MODES = { treasure: '🏴‍☠️ Treasure chests', race: '🚢 Ship race', survival: '⚡ Survival' };
+const MODES = { treasure: '🏴‍☠️ Treasure chests', race: '🚢 Ship race', survival: '⚡ Survival', boss: '🐙 Boss battle', bomb: '💣 Hot bomb', tug: '🪢 Tug of war' };
 const MODE_HINT = {
   treasure: 'Right answer → pick a chest: points, steal, swap…',
   race: 'Right answer → your ship sails 1 step + a message bottle. First to the treasure island wins!',
   survival: 'Everyone gets the same question, 12 seconds. Wrong (or slowest) → lose a ❤️. Last one alive wins!',
+  boss: 'The whole class vs 3 sea monsters! Right answer → hit the boss (3 in a row = CRIT ×2). Wrong → the boss heals. Beat all 3 before time is up!',
+  bomb: 'A bomb with a secret timer. Got the bomb? Answer right to pass it to a friend! BOOM in your hands → −50. Everyone else: right = +10. (2+ players)',
+  tug: '2 teams pull a rope. Right answer → your team pulls (3 in a row = +1). Pull the flag to your side to win! Click a name in the lobby to change team. (2+ players)',
 };
 const GOAL = 20, SV_TIME = 12000, SV_REVEAL = 4000, HEARTS = 3;
+// ---- 🐙 Boss: cả lớp đánh 3 boss; máu = tổng sát thương (score) − hồi máu (wrong × 5) ----
+const BOSSES = [{ e: '🦀', name: 'Giant Crab' }, { e: '🐙', name: 'Kraken' }, { e: '🐉', name: 'Sea Dragon' }];
+const BOSS_HIT = 10, BOSS_HEAL = 5, BOSS_RATE = 45; // máu mỗi em mỗi phút (chia cho 3 boss)
+function bossInfo(game, list) {
+  const B = game?.boss, hps = toArr(B?.hps);
+  if (!hps.length) return null;
+  const D = list.reduce((s, p) => s + p.score - BOSS_HEAL * p.wrong, 0);
+  const lvl = B.lvl || 0, done = lvl >= hps.length, max = hps[Math.min(lvl, hps.length - 1)];
+  const hp = done ? 0 : Math.max(0, Math.min(max, max - (D - (B.base || 0))));
+  return { lvl, max, hp, done, n: hps.length, boss: BOSSES[Math.min(lvl, BOSSES.length - 1)] };
+}
+// ---- 💣 Bom: giờ nổ bí mật, chỉ máy giáo viên ghi games/x/bomb ----
+const BOMB_FUSE = [15000, 30000], BOMB_LOSS = 50, BOOM_SHOW = 3500;
+// ---- 🪢 Kéo co: 2 đội, đội ít người được nhân hệ số ----
+const TEAMS = [{ name: 'Red team', e: '🔴', c: '#e0364f' }, { name: 'Blue team', e: '🔵', c: '#3563e9' }];
+function tugInfo(game, list) {
+  const n = [0, 0], s = [0, 0];
+  list.forEach(p => { if (p.team === 0 || p.team === 1) { n[p.team]++; s[p.team] += p.score; } });
+  const mx = Math.max(1, n[0], n[1]), w = n.map(k => (k ? mx / k : 0));
+  const rope = s[0] * w[0] - s[1] * w[1], win = game?.tugWin || 10;
+  return { n, s: s.map((v, i) => Math.round(v * w[i])), rope, win, pos: Math.max(-1, Math.min(1, rope / win)) };
+}
+// chia đội: giữ đội đã có, em chưa có đội → đội ít người hơn; không để 1 đội trống
+function teamPlan(ps) {
+  const t = {}, n = [0, 0];
+  ps.forEach(p => { if (p.team === 0 || p.team === 1) { t[p.id] = p.team; n[p.team]++; } });
+  ps.forEach(p => { if (t[p.id] === undefined) { const k = n[0] <= n[1] ? 0 : 1; t[p.id] = k; n[k]++; } });
+  if (ps.length >= 2 && (!n[0] || !n[1])) {
+    const k = n[0] ? 0 : 1;
+    ps.filter(p => t[p.id] === k).slice(-Math.floor(n[k] / 2)).forEach(p => { t[p.id] = 1 - k; n[k]--; n[1 - k]++; });
+  }
+  return { t, n };
+}
+const NEED2 = ['bomb', 'tug'], STRIP = ['boss', 'bomb', 'tug'];
 const deckCache = {};
 function loadDeck(id) {
   if (!DECKS[id]) return Promise.reject(new Error('Word set not found: ' + id));
@@ -224,6 +261,130 @@ function renderRace(el, list, me, track = false) {
   el._scene.update(list, me);
 }
 const heartsHtml = n => '❤️'.repeat(Math.max(0, n)) + '🖤'.repeat(Math.max(0, HEARTS - n));
+const THEMES = { race: 'seamode', boss: 'bossmode', bomb: 'bombmode', tug: 'tugmode' };
+function setTheme(md) { Object.values(THEMES).forEach(c => document.body.classList.remove(c)); if (THEMES[md]) document.body.classList.add(THEMES[md]); }
+const replay = (el, c) => { if (!el) return; el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
+const byJoin = list => [...list].sort((a, b) => a.joinedAt - b.joinedAt || (a.id < b.id ? -1 : 1));
+
+// ---------- 🐙 Boss: màn chiếu ----------
+function renderBoss(el, game, list) {
+  const bi = bossInfo(game, list);
+  if (!el || !bi) return;
+  const q = s => el.querySelector(s);
+  if (!el._b) {
+    el.innerHTML = '<div class="bname"></div><div class="bmon"><span class="bm"></span></div><div class="hpbar"><div class="hpfill"></div><div class="hptxt"></div></div><div class="bfloats"></div>';
+    el._b = { lvl: null, prev: null };
+  }
+  const st = el._b;
+  if (st.lvl !== bi.lvl) {
+    const first = st.lvl === null; st.lvl = bi.lvl;
+    const show = () => {
+      q('.bm').textContent = bi.done ? '🏆' : bi.boss.e;
+      q('.bmon').className = 'bmon enter';
+      q('.bname').innerHTML = bi.done ? '🎉 All bosses defeated!' : `Boss ${bi.lvl + 1}/${bi.n}: <b>${esc(bi.boss.name)}</b>`;
+    };
+    if (first) show(); else { q('.bmon').className = 'bmon die'; setTimeout(show, 1300); }
+  }
+  const pct = bi.max ? (bi.hp / bi.max) * 100 : 0;
+  q('.hpfill').style.width = pct + '%';
+  q('.hpfill').classList.toggle('low', pct < 30);
+  q('.hptxt').textContent = bi.done ? '💀 0' : `❤️ ${bi.hp} / ${bi.max}`;
+  const floater = (txt, cls) => {
+    const f = document.createElement('div');
+    f.className = 'fl ' + cls; f.textContent = txt;
+    f.style.left = 18 + Math.random() * 64 + '%'; f.style.top = 22 + Math.random() * 40 + '%';
+    q('.bfloats').appendChild(f); setTimeout(() => f.remove(), 1500);
+  };
+  let hit = false;
+  if (st.prev) list.forEach(p => {
+    const [s0, w0] = st.prev[p.id] || [p.score, p.wrong];
+    const ds = p.score - s0, dw = p.wrong - w0;
+    if (ds > 0) { floater(`${p.avatar} −${ds}${ds > BOSS_HIT ? ' CRIT!' : ''}`, ds > BOSS_HIT ? 'crit' : 'dmg'); hit = true; }
+    if (dw > 0) floater(`💚 +${dw * BOSS_HEAL}`, 'heal');
+  });
+  st.prev = Object.fromEntries(list.map(p => [p.id, [p.score, p.wrong]]));
+  if (hit && !q('.bmon').classList.contains('die')) { q('.bmon').classList.remove('enter'); replay(q('.bmon'), 'hit'); sfx('hit'); }
+}
+
+// ---------- 💣 Bom: các em ngồi vòng tròn, bom bay tới người cầm ----------
+function renderBomb(el, game, list) {
+  if (!el) return;
+  const B = game.bomb;
+  if (!el._s) {
+    el.innerHTML = '<div class="bseats"></div><div class="bombx"><span class="bb">💣</span><span class="spark">✨</span></div><div class="boomfx">💥</div>';
+    el._s = { key: '' };
+  }
+  const seats = el.querySelector('.bseats'), ps = byJoin(list), n = Math.max(1, ps.length);
+  const at = i => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / n; return [Math.cos(a), Math.sin(a)]; };
+  const keep = new Set();
+  let hp = null, vp = null;
+  ps.forEach((p, i) => {
+    keep.add(p.id);
+    let s = [...seats.children].find(c => c.dataset.id === p.id);
+    if (!s) {
+      s = document.createElement('div'); s.className = 'seat'; s.dataset.id = p.id;
+      s.innerHTML = '<span class="sav"></span><span class="snm"></span><span class="ssc"></span>';
+      seats.appendChild(s);
+    }
+    const [x, y] = at(i);
+    s.style.left = 50 + 40 * x + '%'; s.style.top = 50 + 37 * y + '%';
+    s.querySelector('.sav').textContent = p.avatar;
+    s.querySelector('.snm').textContent = p.name;
+    s.querySelector('.ssc').textContent = `🪙 ${p.score}` + (p.booms ? ` · 💥${p.booms}` : '');
+    s.classList.toggle('hold', B?.state === 'live' && B.holder === p.id);
+    s.classList.toggle('off', !p.online);
+    if (B?.holder === p.id) hp = [x, y];
+    if (B?.victim === p.id) vp = [x, y];
+  });
+  [...seats.children].forEach(c => { if (!keep.has(c.dataset.id)) c.remove(); });
+  const bx = el.querySelector('.bombx');
+  bx.classList.toggle('gone', B?.state === 'boom');
+  const [x, y] = B?.state === 'live' && hp ? [50 + 21 * hp[0], 50 + 19 * hp[1]] : [50, 50];
+  bx.style.left = x + '%'; bx.style.top = y + '%';
+  const key = B ? B.n + B.state : '';
+  if (key !== el._s.key) {
+    const prev = el._s.key; el._s.key = key;
+    if (prev && B?.state === 'boom' && vp) {
+      const f = el.querySelector('.boomfx');
+      f.style.left = 50 + 40 * vp[0] + '%'; f.style.top = 50 + 37 * vp[1] + '%';
+      replay(f, 'go'); replay(el, 'shake'); sfx('boom');
+    } else if (prev && B?.state === 'live') sfx(prev.endsWith('boom') ? 'start' : 'swap');
+  }
+}
+
+// ---------- 🪢 Kéo co: dây ngang, cờ 🚩 chạy về đội đang thắng ----------
+function renderTug(el, game, list) {
+  if (!el) return;
+  const T = tugInfo(game, list);
+  if (!el._t) {
+    el.innerHTML = `<div class="tzone z0"></div><div class="tzone z1"></div><div class="tmid"></div><div class="trope"></div><div class="tknot">🚩</div>
+      ${TEAMS.map((t, k) => `<div class="tside s${k}"><div class="thead" style="background:${t.c}">${t.e} ${t.name} <b></b></div><div class="tmem"></div></div>`).join('')}`;
+    el._t = { s: null, m: ['', ''] };
+  }
+  TEAMS.forEach((t, k) => {
+    const side = el.querySelector('.s' + k);
+    side.querySelector('b').textContent = T.s[k];
+    const h = list.filter(p => p.team === k).map(p => `<div class="tp ${p.online ? '' : 'off'}"><span>${p.avatar}</span><small>${esc(p.name)}</small></div>`).join('');
+    if (h !== el._t.m[k]) { side.querySelector('.tmem').innerHTML = h; el._t.m[k] = h; }
+    if (el._t.s && T.s[k] > el._t.s[k]) { replay(side, 'pull'); sfx('hit'); }
+  });
+  el._t.s = T.s;
+  el.querySelector('.tknot').style.left = 50 - T.pos * 30 + '%';
+  el.querySelector('.trope').style.transform = `translateX(${(-T.pos * 30) / 1.8}%)`;
+}
+function resultBanner(game, me) {
+  const r = game.result, md = game.mode;
+  if (md === 'boss' && r) return r.win ? `<div class="banner win">🏆 The class beat all ${r.n} bosses!</div>`
+    : `<div class="banner lose">${BOSSES[Math.min(r.lvl, BOSSES.length - 1)].e} The ${esc(BOSSES[Math.min(r.lvl, BOSSES.length - 1)].name)} got away with ❤️ ${r.left} left… Bosses beaten: <b>${r.lvl}/${r.n}</b></div>`;
+  if (md === 'tug' && r) {
+    if (!(r.team === 0 || r.team === 1)) return '<div class="banner">🤝 It’s a draw!</div>';
+    const t = TEAMS[r.team], mine = me ? game.players?.[me]?.team : null;
+    return `<div class="banner win" style="background:${t.c}">${t.e} ${t.name} wins!${mine === 0 || mine === 1 ? (mine === r.team ? ' 🎉 Your team won!' : ' 😅 Good try!') : ''}</div>`;
+  }
+  return '';
+}
+const SCORE_LBL = { boss: '⚔️ Damage', tug: '💪 Pulls', race: '🚢 Steps' };
+const nameTag = (game, p) => (game.mode === 'tug' && TEAMS[p.team] ? TEAMS[p.team].e + ' ' : '') + `${p.avatar} ${esc(p.name)}` + (game.mode === 'bomb' && p.booms ? ` <small>💥×${p.booms}</small>` : '');
 
 function podiumHtml(list) {
   const slots = [list[1], list[0], list[2]];
@@ -381,6 +542,7 @@ function hostGame(pin) {
   const P = `games/${pin}`;
   let game = null, view = null, ending = false, lastEv = null, lastSec = null, evReady = false;
   let deckH = null, svBusy = false, svShown = '', reviewSig = null;
+  let bossBusy = false, bombBusy = false, teamBusy = false, lastFuse = null;
   const seenChips = new Set();
   const modeOf = () => game?.mode || 'treasure';
   controls(true);
@@ -449,9 +611,68 @@ function hostGame(pin) {
     if (job) { svBusy = true; Promise.resolve(job()).catch(e => console.error(e)).finally(() => { svBusy = false; }); }
   }
 
+  // ----- 🐙 Boss: hết máu → boss tiếp theo; boss cuối → thắng -----
+  function bossTick() {
+    if (bossBusy || ending) return;
+    const bi = bossInfo(game, playersOf(game));
+    if (!bi || bi.done || bi.hp > 0) return;
+    bossBusy = true;
+    const last = bi.lvl + 1 >= bi.n;
+    const u = { 'boss/lvl': bi.lvl + 1, 'boss/base': (game.boss.base || 0) + bi.max };
+    if (last) { ending = true; u.result = { kind: 'boss', win: true, lvl: bi.n, n: bi.n, left: 0 }; setTimeout(() => api.update(P, { status: 'ended' }), 3500); }
+    sfx('jackpot');
+    Promise.all([api.update(P, u), api.push(`${P}/events`, { t: api.now(), text: `${bi.boss.e} ${bi.boss.name} is defeated! 🎉`, kind: 'boss' })])
+      .catch(e => console.error(e)).finally(() => { bossBusy = false; });
+  }
+  // ----- 💣 Bom: giáo viên giữ bom, chuyền theo yêu cầu players/x/pass, nổ khi hết giờ bí mật -----
+  const fuse = () => BOMB_FUSE[0] + Math.random() * (BOMB_FUSE[1] - BOMB_FUSE[0]);
+  function bombTick() {
+    if (bombBusy) return;
+    const B = game.bomb, now = api.now(), list = playersOf(game), on = list.filter(p => p.online);
+    const pick = not => { const c = on.filter(p => p.id !== not), pool = c.length ? c : on.length ? on : list; return pool[Math.floor(Math.random() * pool.length)]?.id || null; };
+    const ev = (text, target, kind) => api.push(`${P}/events`, { t: now, text, kind, ...(target ? { target } : {}) });
+    let job = null;
+    if (!B) job = () => api.update(P, { bomb: { n: 1, holder: pick(null), from: null, state: 'live', explodeAt: now + fuse() } });
+    else if (B.state === 'live') {
+      const h = list.find(p => p.id === B.holder);
+      if (!h || !h.online) {
+        const id = pick(B.holder);
+        if (id && id !== B.holder) job = () => api.update(P, { 'bomb/holder': id, 'bomb/from': null, 'bomb/n': B.n + 1 });
+      } else if (now >= B.explodeAt) job = async () => {
+        await api.transaction(`${P}/players/${h.id}`, q => { if (q === null) return null; if (!q.name) return; q.score = Math.max(0, (q.score || 0) - BOMB_LOSS); q.booms = (q.booms || 0) + 1; q.pass = null; return q; });
+        await api.update(P, { 'bomb/state': 'boom', 'bomb/victim': h.id, 'bomb/boomUntil': now + BOOM_SHOW });
+        await ev(`💥 BOOM! ${h.avatar} ${h.name} −${BOMB_LOSS}`, h.id, 'boom');
+      };
+      else if (h.pass && h.pass.n === B.n) {
+        const to = list.find(p => p.id === h.pass.to);
+        if (to && to.id !== h.id) job = () => Promise.all([
+          api.update(P, { 'bomb/holder': to.id, 'bomb/from': h.id, 'bomb/n': B.n + 1, [`players/${h.id}/pass`]: null }),
+          ev(`💣 ${h.avatar} ${h.name} → ${to.avatar} ${to.name}`, to.id, 'pass')]);
+        else job = () => api.update(P, { [`players/${h.id}/pass`]: null });
+      }
+    } else if (B.state === 'boom' && now >= B.boomUntil) job = () => api.update(P, { bomb: { n: B.n + 1, holder: pick(B.victim), from: null, state: 'live', explodeAt: now + fuse() } });
+    if (job) { bombBusy = true; Promise.resolve(job()).catch(e => console.error(e)).finally(() => { bombBusy = false; }); }
+  }
+  function resultOf() {
+    const md = modeOf(), list = playersOf(game);
+    if (md === 'boss') { const bi = bossInfo(game, list); return bi && { kind: 'boss', win: bi.done, lvl: Math.min(bi.lvl, bi.n), n: bi.n, left: bi.hp }; }
+    if (md === 'tug') { const T = tugInfo(game, list); return { kind: 'tug', team: T.rope > 0 ? 0 : T.rope < 0 ? 1 : -1 }; }
+    return null;
+  }
+  const endNow = () => { const u = { status: 'ended' }, r = game.result ? null : resultOf(); if (r) u.result = r; return api.update(P, u); };
+
   every(250, () => {
     if (!game || game.status !== 'playing') return;
     svTick();
+    if (modeOf() === 'bomb') {
+      bombTick();
+      const B = game.bomb, bx = $('#bomb .bombx');
+      const l = B?.state === 'live' ? B.explodeAt - api.now() : Infinity;
+      if (bx) bx.classList.toggle('hot', l < 5000);
+      const f = Math.ceil(l / 500);
+      if (l > 0 && l < 5000 && f !== lastFuse) { lastFuse = f; sfx('tick'); }
+    }
+    if (modeOf() === 'boss') bossTick();
     if (modeOf() === 'survival' && game.round) {
       const r = $('#svtime');
       if (r) { const l = game.round.state === 'q' ? game.round.endsAt - api.now() : 0; r.textContent = game.round.state === 'q' ? Math.max(0, Math.ceil(l / 1000)) : ''; r.classList.toggle('hurry', l < 4000); }
@@ -461,11 +682,11 @@ function hostGame(pin) {
     musicSpeed(left < 30000 ? 1.15 : 1);
     const sec = Math.ceil(left / 1000);
     if (sec !== lastSec) { if (sec > 0 && sec <= 10 && lastSec !== null) sfx('tick'); lastSec = sec; }
-    if (left <= 0 && !ending) { ending = true; api.update(P, { status: 'ended' }); }
+    if (left <= 0 && !ending) { ending = true; endNow(); }
   });
 
   function build(from) {
-    document.body.classList.remove('seamode');
+    setTheme(null);
     if (view === 'lobby') {
       ending = false;
       music('lobby');
@@ -484,16 +705,34 @@ function hostGame(pin) {
         </div>`;
       $('#copy').onclick = () => navigator.clipboard?.writeText(joinUrl(pin)).then(() => toast('📋 Link copied'));
       $('#start').onclick = () => {
-        if (!playersOf(game).length) return toast('No players yet');
+        const ps = playersOf(game), md = modeOf();
+        if (!ps.length) return toast('No players yet');
+        if (NEED2.includes(md) && ps.length < 2) return toast(`${MODES[md]} needs at least 2 players`);
         if (game.deck && !deckH) return toast('Loading questions… try again');
-        const u = { status: 'playing', endsAt: api.now() + game.duration * 1000, startedAt: api.now(), round: null };
-        playersOf(game).forEach(p => { u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; });
+        const u = { status: 'playing', endsAt: api.now() + game.duration * 1000, startedAt: api.now(), round: null, boss: null, bomb: null, result: null, tugWin: null };
+        ps.forEach(p => { u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; });
+        if (md === 'boss') {
+          const tot = ps.length * (game.duration / 60) * BOSS_RATE;
+          u.boss = { lvl: 0, base: 0, hps: [0.25, 0.33, 0.42].map(f => Math.max(50, Math.round((tot * f) / 10) * 10)) };
+        }
+        if (md === 'tug') {
+          const { t, n } = teamPlan(ps);
+          ps.forEach(p => { u[`players/${p.id}/team`] = t[p.id]; });
+          u.tugWin = 4 + 3 * Math.max(n[0], n[1]);
+        }
         api.update(P, u);
       };
       $('#cancel').onclick = () => { if (confirm('Cancel this game?')) api.remove(P); };
       $('#lobby').onclick = e => {
         const b = e.target.closest('[data-kick]');
-        if (b && confirm('Remove this player?')) api.remove(`${P}/players/${b.dataset.kick}`);
+        if (b) { if (confirm('Remove this player?')) api.remove(`${P}/players/${b.dataset.kick}`); return; }
+        const sw = e.target.closest('[data-sw]');
+        if (sw) { const p = playersOf(game).find(x => x.id === sw.dataset.sw); if (p) api.update(P, { [`players/${p.id}/team`]: p.team === 0 ? 1 : 0 }); sfx('click'); return; }
+        if (e.target.closest('[data-mix]')) {
+          const u = {};
+          shuffle(playersOf(game)).forEach((p, i) => { u[`players/${p.id}/team`] = i % 2; });
+          api.update(P, u); sfx('swap');
+        }
       };
     } else if (view === 'playing') {
       lastEv = null; lastSec = null; evReady = false;
@@ -501,18 +740,21 @@ function hostGame(pin) {
       if (from === 'lobby') sfx('start');
       svShown = '';
       const md = modeOf();
-      document.body.classList.toggle('seamode', md === 'race');
+      setTheme(md);
       $app.innerHTML = `
         <div class="hplay ${md === 'treasure' ? '' : 'wide'}">
           <div class="htop"><div class="htitle">${MODES[md].split(' ')[0]} ${esc(game.title)}</div><div class="hpin">PIN ${fmtPin(pin)}</div><div id="htimer" class="htimer"></div></div>
           ${md === 'race' ? `<div id="race" class="race"></div><div class="sub">First to <b>${GOAL}</b> steps reaches the treasure 🏴‍☠️</div>`
             : md === 'survival' ? `<div class="svwrap"><div id="svq" class="svq"></div><div id="svp" class="svp"></div></div>`
+            : md === 'boss' ? '<div class="bosswrap"><div id="boss" class="bossarena"></div><div id="board" class="board"></div></div>'
+            : md === 'bomb' ? '<div id="bomb" class="bombarena"></div><div class="sub">Got the 💣? Answer right to pass it! Nobody knows when it goes BOOM…</div>'
+            : md === 'tug' ? '<div id="tug" class="tugfield"></div><div class="sub">Pull the 🚩 into your team’s zone to win!</div>'
             : '<div id="board" class="board"></div>'}
           <div id="feed" class="feed"></div>
           <div class="row"><button id="plus" class="ghost">➕ 1 min</button><button id="stop" class="ghost">⏹ End now</button></div>
         </div>`;
       $('#plus').onclick = () => api.update(P, { endsAt: Math.max(game.endsAt, api.now()) + 60000 });
-      $('#stop').onclick = () => { if (confirm('End the game now?')) api.update(P, { status: 'ended' }); };
+      $('#stop').onclick = () => { if (confirm('End the game now?')) { ending = true; endNow(); } };
     } else if (view === 'ended') {
       const list = playersOf(game);
       music(null); musicSpeed(1);
@@ -520,9 +762,10 @@ function hostGame(pin) {
       $app.innerHTML = `
         <div class="card center">
           <h1>🏆 Results</h1>
+          ${resultBanner(game, null)}
           ${podiumHtml(list)}
-          <table class="res"><tr><th>#</th><th>Name</th><th>Points</th><th>✅ Right</th><th>❌ Wrong</th><th>Score</th></tr>
-          ${list.map((p, i) => `<tr><td>${medal(i)}</td><td>${p.avatar} ${esc(p.name)}</td><td><b>${p.score}</b></td><td>${p.right}</td><td>${p.wrong}</td><td>${p.right + p.wrong ? Math.round(p.right * 100 / (p.right + p.wrong)) + '%' : '–'}</td></tr>`).join('')}
+          <table class="res"><tr><th>#</th><th>Name</th><th>${SCORE_LBL[modeOf()] || 'Points'}</th><th>✅ Right</th><th>❌ Wrong</th><th>Score</th></tr>
+          ${list.map((p, i) => `<tr><td>${medal(i)}</td><td>${nameTag(game, p)}</td><td><b>${p.score}</b></td><td>${p.right}</td><td>${p.wrong}</td><td>${p.right + p.wrong ? Math.round(p.right * 100 / (p.right + p.wrong)) + '%' : '–'}</td></tr>`).join('')}
           </table>
           <div id="review" class="review"></div>
           <div class="lbl">🎮 Next round mode</div>
@@ -539,8 +782,9 @@ function hostGame(pin) {
       };
       const restart = review => {
         const ps = playersOf(game), all = classMiss(ps).map(([k]) => k);
-        const u = { status: 'lobby', endsAt: null, startedAt: null, events: null, round: null, mode: nextMode, review: review || null, reviewAll: review ? all : null };
+        const u = { status: 'lobby', endsAt: null, startedAt: null, events: null, round: null, mode: nextMode, review: review || null, reviewAll: review ? all : null, boss: null, bomb: null, result: null, tugWin: null };
         ps.forEach(p => {
+          u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null;
           u[`players/${p.id}/score`] = 0; u[`players/${p.id}/right`] = 0; u[`players/${p.id}/wrong`] = 0; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null;
           u[`players/${p.id}/redo`] = review && missKeys(p).length ? missKeys(p) : null; u[`players/${p.id}/miss`] = null;
         });
@@ -580,9 +824,14 @@ function hostGame(pin) {
     const list = playersOf(game);
     if (view === 'ended') return fillReview(list);
     if (view === 'lobby') {
-      $('#lobby').innerHTML = list.length
-        ? list.map(p => `<div class="pchip ${p.online ? '' : 'off'} ${seenChips.has(p.id) ? '' : 'new'}"><span>${p.avatar}</span>${esc(p.name)}<button data-kick="${esc(p.id)}" title="Remove">×</button></div>`).join('')
-        : '<div class="sub">Waiting for players… 👀</div>';
+      const chip = p => `<div class="pchip ${p.online ? '' : 'off'} ${seenChips.has(p.id) ? '' : 'new'}" ${modeOf() === 'tug' ? `data-sw="${esc(p.id)}" title="Click = change team"` : ''}><span>${p.avatar}</span>${esc(p.name)}<button data-kick="${esc(p.id)}" title="Remove">×</button></div>`;
+      if (modeOf() === 'tug' && list.length) {
+        const { t } = teamPlan(list), fix = {};
+        list.forEach(p => { if (p.team !== t[p.id]) fix[`players/${p.id}/team`] = t[p.id]; });
+        if (Object.keys(fix).length && !teamBusy) { teamBusy = true; api.update(P, fix).finally(() => { teamBusy = false; }); }
+        $('#lobby').innerHTML = `<div class="tlobby">${TEAMS.map((tm, k) => `<div class="tcol" style="--tc:${tm.c}"><div class="thead" style="background:${tm.c}">${tm.e} ${tm.name}</div>${list.filter(p => t[p.id] === k).map(chip).join('')}</div>`).join('')}</div>
+          <div class="hint">Click a name to change team · <button data-mix class="ghost small">🔀 Mix teams</button></div>`;
+      } else $('#lobby').innerHTML = list.length ? list.map(chip).join('') : '<div class="sub">Waiting for players… 👀</div>';
       if (list.some(p => !seenChips.has(p.id))) sfx('pop');
       list.forEach(p => seenChips.add(p.id));
     } else if (view === 'playing') {
@@ -607,12 +856,27 @@ function hostGame(pin) {
         if ($('#svp')) $('#svp').innerHTML = list.map(p => `<div class="svpl ${p.hearts > 0 ? '' : 'out'} ${R && R.state === 'reveal' && (R.lost || []).includes(p.id) ? 'hit' : ''}">
           <span class="av">${p.hearts > 0 ? p.avatar : '💀'}</span><span class="nm">${esc(p.name)}</span><span class="hs">${heartsHtml(p.hearts)}</span>
           <span class="ok">${R && R.state === 'q' && p.hearts > 0 ? (p.ans && p.ans.n === R.n ? '✅' : '⏳') : ''}</span></div>`).join('');
+      } else if (md === 'boss') {
+        renderBoss($('#boss'), game, list);
+        renderBoard($('#board'), list, null, 58);
+      } else if (md === 'bomb') renderBomb($('#bomb'), game, list);
+      else if (md === 'tug') {
+        renderTug($('#tug'), game, list);
+        const T = tugInfo(game, list);
+        if (Math.abs(T.rope) >= T.win && !ending) {
+          ending = true; sfx('jackpot');
+          const team = T.rope > 0 ? 0 : 1;
+          api.update(P, { result: { kind: 'tug', team } });
+          api.push(`${P}/events`, { t: api.now(), text: `${TEAMS[team].e} ${TEAMS[team].name} pulled the flag home! 🏆`, kind: 'win' });
+          setTimeout(() => api.update(P, { status: 'ended' }), 3200);
+        }
       } else renderBoard($('#board'), list, null, 66);
       const evs = Object.entries(game.events || {}).sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(-6).reverse();
       const top = evs[0]?.[0] || null;
       if (top !== lastEv) {
         $('#feed').innerHTML = evs.map(([k, e], i) => `<div class="ev ${i === 0 && k !== lastEv ? 'new' : ''}">${esc(e.text)}</div>`).join('');
-        if (evReady && evs[0]) sfx({ steal: 'steal', swap: 'swap', big: 'coins', mul: 'magic', lose: 'lose' }[evs[0][1].kind] || 'pop');
+        const kind = evs[0]?.[1].kind;
+        if (evReady && evs[0] && !['boom', 'pass', 'boss', 'win'].includes(kind)) sfx({ steal: 'steal', swap: 'swap', big: 'coins', mul: 'magic', lose: 'lose' }[kind] || 'pop');
         lastEv = top;
       }
       evReady = true;
@@ -672,14 +936,14 @@ function playerGame(pin) {
   const me = api.uid, G = `games/${pin}`, MY = `${G}/players/${me}`;
   unsubs.push(api.presence(`${MY}/online`));
   let game = null, view = null, seenEv = null, order = [], qi = 0, phase = null, deck = null, preloaded = null;
-  let svKey = '', streak = 0;
+  let svKey = '', streak = 0, stripKey = '', bossLvlSeen = null;
   const seenChips = new Set();
   const modeOf = () => game?.mode || 'treasure';
   // tải trước toàn bộ tranh ngay khi vào phòng để lúc chơi hiện tức thì
   const preload = id => {
     if (preloaded === id) return;
     preloaded = id;
-    loadDeck(id).then(d => { deck = d; d.words.forEach(w => { const im = new Image(); im.src = w.img; }); }).catch(() => {});
+    loadDeck(id).then(d => { deck = d; d.words.forEach(w => { if (w.img) { const im = new Image(); im.src = w.img; } }); }).catch(() => {});
   };
 
   const leave = msg => { stopAll(); joinView(pin, msg); };
@@ -720,13 +984,19 @@ function playerGame(pin) {
       if (seenEv.has(k)) return;
       seenEv.add(k);
       const e = game.events[k];
-      if (e.target === me) { toast(esc(e.text), 4000); sfx('robbed'); }
+      if (e.target === me) {
+        if (e.kind === 'pass') { toast('💣 ' + esc(e.text) + '<br>You have the bomb! Answer right to pass it!', 3500); sfx('robbed'); }
+        else if (e.kind === 'boom') {
+          toast('💥 BOOM! The bomb blew up in your hands! −' + BOMB_LOSS, 4000); sfx('boom'); replay(document.body, 'boomshake');
+          if (phase === 'target') nextQuestion();
+        } else { toast(esc(e.text), 4000); sfx('robbed'); }
+      }
     });
   }
 
   function build(from) {
     const m = myInfo();
-    document.body.classList.remove('seamode');
+    setTheme(null);
     controls(false);
     if (view === 'lobby') {
       phase = null; order = []; qi = 0;
@@ -737,24 +1007,26 @@ function playerGame(pin) {
           <div class="sub">You are in game <b>${fmtPin(pin)}</b>. Wait for your teacher…</div>
           ${game.review ? `<div class="modebadge rv">📝 Review round: ${toArr(game.players?.[me]?.redo).length >= 3 ? 'YOUR missed words' : 'the class’s missed words'}</div>` : ''}
           <div class="dots"><span></span><span></span><span></span></div>
+          <div id="myteam"></div>
           <div id="lobby" class="lobby"></div>
           <button id="quit" class="ghost small">Leave</button>
         </div>`;
       $('#quit').onclick = async () => { await api.remove(MY); };
     } else if (view === 'playing') {
       if (from === 'lobby') sfx('start');
-      svKey = ''; streak = 0;
+      svKey = ''; streak = 0; stripKey = ''; bossLvlSeen = null;
       const race = modeOf() === 'race';
-      document.body.classList.toggle('seamode', race);
+      setTheme(modeOf());
       $app.innerHTML = `
         <div class="pbar"><span class="pme">${m.avatar} ${esc(m.name)}</span><span id="prank" class="prank"></span><span id="pscore" class="pscore"></span><span id="ptimer" class="ptimer"></span></div>
         ${race ? '<div id="ptrack" class="ptrack"></div>' : ''}
+        ${STRIP.includes(modeOf()) ? '<div id="pstrip" class="pstrip"></div>' : ''}
         <div id="stage" class="stage"></div>
         <div class="mini"><div id="board" class="board"></div></div>`;
       controls(false, $('.pbar'));
       if (modeOf() !== 'survival') nextQuestion();
     } else if (view === 'timeup') {
-      document.body.classList.remove('seamode');
+      setTheme(null);
       if (from === 'playing') sfx('timeup');
       $app.innerHTML = `
         <div class="card center">
@@ -768,8 +1040,9 @@ function playerGame(pin) {
       $app.innerHTML = `
         <div class="card center">
           <div class="bigmedal">${rank < 3 ? medal(rank) : '🎉'}</div>
+          ${resultBanner(game, me)}
           <h2>You are #${rank + 1} of ${list.length}</h2>
-          <div class="sub">💰 <b>${m.score}</b> points · ✅ ${m.right} right · ❌ ${m.wrong} wrong</div>
+          <div class="sub">${SCORE_LBL[modeOf()] || '💰 Points'}: <b>${m.score}</b> · ✅ ${m.right} right · ❌ ${m.wrong} wrong</div>
           <div id="mymiss"></div>
           ${podiumHtml(list)}
           <div class="sub">Wait for the next game, or</div>
@@ -794,7 +1067,9 @@ function playerGame(pin) {
     const list = playersOf(game);
     if (view === 'ended') return fillMyMiss();
     if (view === 'lobby') {
-      $('#lobby').innerHTML = list.map(p => `<div class="pchip ${p.id === me ? 'me' : ''} ${seenChips.has(p.id) ? '' : 'new'}"><span>${p.avatar}</span>${esc(p.name)}</div>`).join('');
+      const tug = modeOf() === 'tug', tm = TEAMS[myInfo().team];
+      $('#lobby').innerHTML = list.map(p => `<div class="pchip ${p.id === me ? 'me' : ''} ${seenChips.has(p.id) ? '' : 'new'}"><span>${tug && TEAMS[p.team] ? TEAMS[p.team].e : ''}${p.avatar}</span>${esc(p.name)}</div>`).join('');
+      if ($('#myteam')) $('#myteam').innerHTML = tug && tm ? `<div class="modebadge" style="background:${tm.c};color:#fff;box-shadow:none">🪢 You are in ${tm.e} ${tm.name}</div>` : tug ? '<div class="modebadge">🪢 Tug of war</div>' : '';
       if (seenChips.size && list.some(p => !seenChips.has(p.id))) sfx('pop');
       list.forEach(p => seenChips.add(p.id));
     } else if (view === 'playing' || view === 'timeup') {
@@ -803,10 +1078,12 @@ function playerGame(pin) {
       if ($('#prank')) $('#prank').textContent = medal(i);
       if (view === 'playing' && modeOf() === 'survival') svRender();
       if (view === 'playing' && modeOf() === 'race') renderRace($('#ptrack'), list, me, true);
+      if (view === 'playing' && STRIP.includes(modeOf())) stripRender(list);
       const ps = $('#pscore');
       if (ps) {
         const sc = list[i]?.score || 0;
-        const t = modeOf() === 'race' ? `🚢 ${sc}/${GOAL}` : modeOf() === 'survival' ? heartsHtml(list[i]?.hearts ?? HEARTS) : '💰 ' + sc;
+        const t = modeOf() === 'race' ? `🚢 ${sc}/${GOAL}` : modeOf() === 'survival' ? heartsHtml(list[i]?.hearts ?? HEARTS)
+          : ({ boss: '⚔️ ', tug: '💪 ', bomb: '🪙 ' }[modeOf()] || '💰 ') + sc;
         if (ps.textContent !== t) { ps.textContent = t; ps.classList.remove('bump'); void ps.offsetWidth; ps.classList.add('bump'); }
       }
     }
@@ -886,15 +1163,93 @@ function playerGame(pin) {
   function afterAnswer(stage, ok, Q) {
     bumpStat(ok ? 'right' : 'wrong', ok ? null : Q.key);
     sfx(ok ? 'correct' : 'wrong');
-    const race = modeOf() === 'race';
-    if (ok) setTimeout(() => { if (phase === 'answered' && $('#stage') === stage) (race ? raceStep() : showChests()); }, 650);
-    else {
+    const md = modeOf(), race = md === 'race', fast = STRIP.includes(md);
+    if (ok) {
+      const go = { race: raceStep, boss: bossHit, tug: tugPull, bomb: bombRight }[md] || showChests;
+      setTimeout(() => { if (phase === 'answered' && $('#stage') === stage) go(); }, fast ? 350 : 650);
+    } else {
       streak = 0;
       const after = $('#after');
-      after.innerHTML = `<div class="msg bad">❌ Oops! The answer is: ${Q.answer}${race ? '<div class="anchor"><span>⚓</span> Anchor down! Wait…<i><b></b></i></div>' : ''}</div>`;
-      if (race) { stage.classList.remove('rock'); void stage.offsetWidth; stage.classList.add('rock'); }
-      nextButton(after, race ? 3000 : 1500);
+      const holder = md === 'bomb' && game.bomb?.state === 'live' && game.bomb.holder === me;
+      const extra = race ? '<div class="anchor"><span>⚓</span> Anchor down! Wait…<i><b></b></i></div>'
+        : md === 'boss' ? `<div class="sub">💚 The boss heals +${BOSS_HEAL}!</div>`
+        : md === 'tug' ? '<div class="anchor"><span>😵</span> You slipped! Wait…<i><b style="animation-duration:2s"></b></i></div>'
+        : holder ? '<div class="sub">💣 Quick! Try the next one!</div>' : '';
+      after.innerHTML = `<div class="msg bad">❌ Oops! The answer is: ${Q.answer}${extra}</div>`;
+      if (race || md === 'tug') replay(stage, 'rock');
+      nextButton(after, race ? 3000 : md === 'tug' ? 2000 : holder ? 600 : 1500);
     }
+  }
+
+  // ----- 🐙 Boss / 🪢 Kéo co / 💣 Bom: đúng → hiệu ứng ngắn rồi tự sang câu mới -----
+  const autoNext = (stage, ms) => setTimeout(() => { if (phase === 'hit' && $('#stage') === stage) nextQuestion(); }, ms);
+  async function bossHit() {
+    phase = 'hit'; streak++;
+    const crit = streak % 3 === 0, d = crit ? BOSS_HIT * 2 : BOSS_HIT, stage = $('#stage'), bi = bossInfo(game, playersOf(game));
+    stage.innerHTML = `<div class="hitfx ${crit ? 'crit' : ''}"><span>${bi && !bi.done ? bi.boss.e : '⚔️'}</span><b>⚔️ −${d}</b>${crit ? '<small>🔥 CRIT! 3 in a row</small>' : ''}</div>`;
+    sfx(crit ? 'magic' : 'hit');
+    await changeScore(s => s + d);
+    autoNext(stage, 750);
+  }
+  async function tugPull() {
+    phase = 'hit'; streak++;
+    const bonus = streak % 3 === 0, stage = $('#stage'), t = TEAMS[myInfo().team] || TEAMS[0];
+    stage.innerHTML = `<div class="hitfx pull" style="--tc:${t.c}"><span>💪🪢</span><b>PULL! +${bonus ? 2 : 1}</b>${bonus ? '<small>🔥 3 in a row: extra pull!</small>' : ''}</div>`;
+    sfx('hit');
+    await changeScore(s => s + (bonus ? 2 : 1));
+    autoNext(stage, 650);
+  }
+  async function bombRight() {
+    const B = game.bomb, stage = $('#stage');
+    if (!(B?.state === 'live' && B.holder === me)) {
+      phase = 'hit';
+      stage.innerHTML = '<div class="hitfx coin"><span>🪙</span><b>+10</b></div>';
+      sfx('coin');
+      await changeScore(s => s + 10);
+      return autoNext(stage, 600);
+    }
+    phase = 'target';
+    const others = playersOf(game).filter(p => p.id !== me), on = others.filter(p => p.online);
+    let opts = on.length > 1 ? on.filter(p => p.id !== B.from) : on;
+    if (!opts.length) opts = others;
+    changeScore(s => s + 15);
+    const send = async id => {
+      if (phase !== 'target') return;
+      phase = 'hit';
+      const now = game.bomb;
+      if (!(now?.state === 'live' && now.holder === me && now.n === B.n)) { stage.innerHTML = '<div class="msg bad">💥 Too late!</div>'; return autoNext(stage, 900); }
+      await api.update(MY, { pass: { n: B.n, to: id } });
+      sfx('swap');
+      const t = playersOf(game).find(p => p.id === id);
+      stage.innerHTML = `<div class="hitfx pass"><span>💣➡️${t ? t.avatar : ''}</span><b>${t ? esc(t.name) : ''}</b><small>Phew! +15</small></div>`;
+      autoNext(stage, 900);
+    };
+    if (opts.length === 1) return send(opts[0].id);
+    stage.innerHTML = `<div class="msg good">✅ Correct! +15 · Quick! Pass the bomb to… 👇</div>
+      <div class="targets">${opts.map(o => `<button class="target" data-id="${esc(o.id)}"><span>${o.avatar}</span>${esc(o.name)}<b>🪙 ${o.score}</b></button>`).join('')}</div>`;
+    sfx('chests');
+    stage.querySelectorAll('.target').forEach(b => b.onclick = () => send(b.dataset.id));
+  }
+  function stripRender(list) {
+    const el = $('#pstrip'); if (!el) return;
+    const md = modeOf();
+    let h = '', hot = false;
+    if (md === 'boss') {
+      const bi = bossInfo(game, list); if (!bi) return;
+      if (bossLvlSeen !== null && bi.lvl > bossLvlSeen) { toast(`🎉 ${BOSSES[bossLvlSeen].e} ${BOSSES[bossLvlSeen].name} is defeated!`); sfx('jackpot'); }
+      bossLvlSeen = bi.lvl;
+      h = `<span class="sbm">${bi.done ? '🏆' : bi.boss.e}</span><div class="shp"><div class="${bi.hp < bi.max * 0.3 ? 'low' : ''}" style="width:${bi.max ? (bi.hp / bi.max) * 100 : 0}%"></div></div><b>${bi.done ? 'Victory!' : `❤️ ${bi.hp}`}</b><small>${bi.done ? '' : `Boss ${bi.lvl + 1}/${bi.n}`}</small>`;
+    } else if (md === 'bomb') {
+      const B = game.bomb, h0 = B && list.find(p => p.id === (B.state === 'boom' ? B.victim : B.holder));
+      hot = B?.state === 'live' && B.holder === me;
+      h = !B ? '💣 Get ready…' : B.state === 'boom' ? `💥 BOOM! ${h0 ? esc(who(h0)) : ''}` : hot ? '<b>💣 YOU have the bomb! Answer right to pass it!</b>' : `💣 The bomb is with <b>${h0 ? esc(who(h0)) : '…'}</b>`;
+    } else if (md === 'tug') {
+      const T = tugInfo(game, list), t = TEAMS[myInfo().team];
+      h = `<span class="tme" style="background:${t?.c || '#999'}">${t ? t.e + ' ' + t.name : '…'}</span><div class="srope"><i class="z0"></i><i class="z1"></i><span class="sflag" style="left:${50 - T.pos * 30}%">🚩</span></div><b>${TEAMS[0].e}${T.s[0]} : ${T.s[1]}${TEAMS[1].e}</b>`;
+    }
+    el.classList.toggle('hot', hot);
+    $('#stage')?.classList.toggle('hot', hot);
+    if (h !== stripKey) { el.innerHTML = h; stripKey = h; }
   }
 
   // ----- Đua thuyền: đúng → +1 bước, rồi chọn 1 trong 3 chai thư -----
