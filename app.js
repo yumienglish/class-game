@@ -1,7 +1,7 @@
 import { connect } from './backend.js?v=2';
 import { sfx, music, musicSpeed, controls } from './sound.js?v=4';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar } from './scenes2d.js?v=1';
+import { BossFight, BombParty, TugWar, AwardShow, artUrl } from './scenes2d.js?v=2';
 
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -85,7 +85,8 @@ function bossInfo(game, list) {
   return { lvl, max, hp, done, n: hps.length, boss: BOSSES[Math.min(lvl, BOSSES.length - 1)] };
 }
 // ---- 💣 Bom: giờ nổ bí mật, chỉ máy giáo viên ghi games/x/bomb ----
-const BOMB_FUSE = [15000, 30000], BOMB_LOSS = 50, BOOM_SHOW = 3500;
+const BOMB_FUSE = [15000, 30000], BOMB_LOSS = 50, BOOM_SHOW = 3500, BOMB_WIN = 100, BOMB_SURVIVE = 50;
+const isAlive = p => !p.booms; // 💣 bị nổ 1 lần = 👻 ma: vẫn trả lời lấy điểm, không cầm bom nữa
 // ---- 🪢 Kéo co: 2 đội, đội ít người được nhân hệ số ----
 const TEAMS = [{ name: 'Red team', e: '🔴', c: '#e0364f' }, { name: 'Blue team', e: '🔵', c: '#3563e9' }];
 function tugInfo(game, list) {
@@ -263,7 +264,7 @@ function renderRace(el, list, me, track = false) {
 }
 const heartsHtml = n => '❤️'.repeat(Math.max(0, n)) + '🖤'.repeat(Math.max(0, HEARTS - n));
 const THEMES = { race: 'seamode', boss: 'bossmode', bomb: 'bombmode', tug: 'tugmode' };
-function setTheme(md) { Object.values(THEMES).forEach(c => document.body.classList.remove(c)); if (THEMES[md]) document.body.classList.add(THEMES[md]); }
+function setTheme(md) { [...Object.values(THEMES), 'ghostmode'].forEach(c => document.body.classList.remove(c)); if (THEMES[md]) document.body.classList.add(THEMES[md]); }
 const replay = (el, c) => { if (!el) return; el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
 const byJoin = list => [...list].sort((a, b) => a.joinedAt - b.joinedAt || (a.id < b.id ? -1 : 1));
 
@@ -277,13 +278,18 @@ function renderBoss(el, game, list) {
   const bi = bossInfo(game, list); if (!bi) return;
   sceneOf(el, BossFight)?.update({ ...bi, e: bi.done ? '🏆' : bi.boss.e, name: bi.boss.name }, list);
 }
-function renderBomb(el, game, list) { sceneOf(el, BombParty)?.update(list, game.bomb); }
+function renderBomb(el, game, list) { sceneOf(el, BombParty)?.update(list, game.bomb, game.result); }
 function renderTug(el, game, list) { sceneOf(el, TugWar)?.update(list, tugInfo(game, list), game.result); }
 
 function resultBanner(game, me) {
   const r = game.result, md = game.mode;
   if (md === 'boss' && r) return r.win ? `<div class="banner win">🏆 The class beat all ${r.n} bosses!</div>`
     : `<div class="banner lose">${BOSSES[Math.min(r.lvl, BOSSES.length - 1)].e} The ${esc(BOSSES[Math.min(r.lvl, BOSSES.length - 1)].name)} got away with ❤️ ${r.left} left… Bosses beaten: <b>${r.lvl}/${r.n}</b></div>`;
+  if (md === 'bomb' && r) {
+    const ps = playersOf(game), w = ps.find(p => p.id === r.win), alive = ps.filter(p => toArr(r.alive).includes(p.id));
+    if (w && alive.length === 1) return `<div class="banner win">👑 ${w.avatar} ${esc(w.name)} is the last one standing! +${BOMB_WIN}${me === w.id ? ' 🎉' : ''}</div>`;
+    return alive.length ? `<div class="banner">⏰ Time’s up! Survivors +${BOMB_SURVIVE}: ${alive.map(p => p.avatar + ' ' + esc(p.name)).join(', ')}</div>` : '<div class="banner lose">💥 Nobody survived!</div>';
+  }
   if (md === 'tug' && r) {
     if (!(r.team === 0 || r.team === 1)) return '<div class="banner">🤝 It’s a draw!</div>';
     const t = TEAMS[r.team], mine = me ? game.players?.[me]?.team : null;
@@ -293,6 +299,32 @@ function resultBanner(game, me) {
 }
 const SCORE_LBL = { boss: '⚔️ Damage', tug: '💪 Pulls', race: '🚢 Steps' };
 const nameTag = (game, p) => (game.mode === 'tug' && TEAMS[p.team] ? TEAMS[p.team].e + ' ' : '') + `${p.avatar} ${esc(p.name)}` + (game.mode === 'bomb' && p.booms ? ` <small>💥×${p.booms}</small>` : '');
+
+// ---------- 🏅 Meme cho từng em ở màn kết quả (hình ChatGPT art/meme-*.webp) ----------
+function memeAwards(game, list) {
+  const out = new Map(), used = new Set(), n = list.length;
+  const acc = p => (p.right + p.wrong ? p.right / (p.right + p.wrong) : 0);
+  const free = () => list.filter(p => !out.has(p.id));
+  const give = (p, k, top, bot) => { if (!p || out.has(p.id) || used.has(k)) return false; out.set(p.id, { k, top, bot }); used.add(k); return true; };
+  if (list[0]?.score > 0) give(list[0], 'doge', 'TOO EASY', '#1 😎');
+  if (game.mode === 'bomb') free().filter(p => p.booms).sort((a, b) => b.score - a.score).slice(0, 1).forEach(p => give(p, 'fine', 'THIS IS FINE', 'BOOM 💥 → 👻'));
+  const best = free().filter(p => p.right >= 3).sort((a, b) => acc(b) - acc(a))[0];
+  if (best && acc(best) >= 0.8) give(best, 'stonks', 'STONKS', Math.round(acc(best) * 100) + '% RIGHT');
+  const most = free().sort((a, b) => b.right - a.right)[0];
+  if (most && most.right >= 5) give(most, 'buff', 'BIG BRAIN', most.right + ' RIGHT ANSWERS');
+  if (n >= 3) give(free().includes(list[n - 1]) ? list[n - 1] : null, 'cry', 'I TRIED', 'NEXT TIME! 👍');
+  const wr = free().sort((a, b) => b.wrong - a.wrong)[0];
+  if (wr && wr.wrong >= 3) give(wr, 'dizzy', 'BRAIN LOADING…', wr.wrong + ' WRONG');
+  const rest = [['shock', r => (r === 1 ? 'WAIT… #2?!' : 'WAIT, WHAT?!')], ['hamster', () => 'SO CLOSE…'], ['buff', () => 'BIG BRAIN'], ['stonks', () => 'STONKS'], ['cry', () => 'I TRIED'], ['dizzy', () => 'BRAIN LOADING…'], ['fine', () => 'THIS IS FINE']];
+  free().forEach(p => { const r = list.indexOf(p); if (!rest.some(([k, t]) => give(p, k, t(r), '#' + (r + 1)))) out.set(p.id, { k: 'hamster', top: 'SO CLOSE…', bot: '#' + (r + 1) }); });
+  return out;
+}
+function memeCard(p, rank, m, big = false) {
+  return `<div class="meme ${big ? 'big' : ''}" style="--r:${big ? 0 : ((rank * 37) % 7) - 3}deg;--d:${rank * 0.12}s">
+    <div class="mimg mk-${m.k}"><img src="${artUrl('meme-' + m.k)}" alt=""><div class="mt">${esc(m.top)}</div><div class="mb">${esc(m.bot)}</div></div>
+    <div class="mwho">${medal(rank)} ${p.avatar} ${esc(p.name)} · <b>${p.score}</b></div></div>`;
+}
+const memesHtml = (game, list) => { const a = memeAwards(game, list); return `<div class="memes">${list.map((p, i) => memeCard(p, i, a.get(p.id))).join('')}</div>`; };
 
 function podiumHtml(list) {
   const slots = [list[1], list[0], list[2]];
@@ -536,25 +568,36 @@ function hostGame(pin) {
   // ----- 💣 Bom: giáo viên giữ bom, chuyền theo yêu cầu players/x/pass, nổ khi hết giờ bí mật -----
   const fuse = () => BOMB_FUSE[0] + Math.random() * (BOMB_FUSE[1] - BOMB_FUSE[0]);
   function bombTick() {
-    if (bombBusy) return;
-    const B = game.bomb, now = api.now(), list = playersOf(game), on = list.filter(p => p.online);
-    const pick = not => { const c = on.filter(p => p.id !== not), pool = c.length ? c : on.length ? on : list; return pool[Math.floor(Math.random() * pool.length)]?.id || null; };
+    if (bombBusy || game.result) return;
+    const B = game.bomb, now = api.now(), list = playersOf(game), live = list.filter(isAlive), on = live.filter(p => p.online);
+    const pick = not => { const c = on.filter(p => p.id !== not), pool = c.length ? c : on.length ? on : live; return pool[Math.floor(Math.random() * pool.length)]?.id || null; };
     const ev = (text, target, kind) => api.push(`${P}/events`, { t: now, text, kind, ...(target ? { target } : {}) });
     let job = null;
     if (!B) job = () => api.update(P, { bomb: { n: 1, holder: pick(null), from: null, state: 'live', explodeAt: now + fuse() } });
     else if (B.state === 'live') {
       const h = list.find(p => p.id === B.holder);
-      if (!h || !h.online) {
+      if (!h || !h.online || !isAlive(h)) {
         const id = pick(B.holder);
         if (id && id !== B.holder) job = () => api.update(P, { 'bomb/holder': id, 'bomb/from': null, 'bomb/n': B.n + 1 });
       } else if (now >= B.explodeAt) job = async () => {
+        // nổ: em cầm bom thành 👻 (booms ≥ 1); còn 1 em sống → em đó thắng
         await api.transaction(`${P}/players/${h.id}`, q => { if (q === null) return null; if (!q.name) return; q.score = Math.max(0, (q.score || 0) - BOMB_LOSS); q.booms = (q.booms || 0) + 1; q.pass = null; return q; });
-        await api.update(P, { 'bomb/state': 'boom', 'bomb/victim': h.id, 'bomb/boomUntil': now + BOOM_SHOW });
-        await ev(`💥 BOOM! ${h.avatar} ${h.name} −${BOMB_LOSS}`, h.id, 'boom');
+        const rest = live.filter(p => p.id !== h.id);
+        const u = { 'bomb/state': 'boom', 'bomb/victim': h.id, 'bomb/boomUntil': now + BOOM_SHOW };
+        if (rest.length <= 1 && !ending) { ending = true; u.result = { kind: 'bomb', win: rest[0]?.id || null, alive: rest.map(p => p.id) }; }
+        await api.update(P, u);
+        await ev(`💥 BOOM! ${h.avatar} ${h.name} is OUT 👻`, h.id, 'boom');
+        if (u.result) {
+          if (rest[0]) {
+            await api.transaction(`${P}/players/${rest[0].id}/score`, s => (s || 0) + BOMB_WIN);
+            await ev(`🏆 ${rest[0].avatar} ${rest[0].name} is the last one standing! +${BOMB_WIN}`, rest[0].id, 'win');
+          }
+          setTimeout(() => api.update(P, { status: 'ended' }), BOOM_SHOW + 1500);
+        }
       };
       else if (h.pass && h.pass.n === B.n) {
         const to = list.find(p => p.id === h.pass.to);
-        if (to && to.id !== h.id) job = () => Promise.all([
+        if (to && to.id !== h.id && isAlive(to)) job = () => Promise.all([
           api.update(P, { 'bomb/holder': to.id, 'bomb/from': h.id, 'bomb/n': B.n + 1, [`players/${h.id}/pass`]: null }),
           ev(`💣 ${h.avatar} ${h.name} → ${to.avatar} ${to.name}`, to.id, 'pass')]);
         else job = () => api.update(P, { [`players/${h.id}/pass`]: null });
@@ -566,9 +609,16 @@ function hostGame(pin) {
     const md = modeOf(), list = playersOf(game);
     if (md === 'boss') { const bi = bossInfo(game, list); return bi && { kind: 'boss', win: bi.done, lvl: Math.min(bi.lvl, bi.n), n: bi.n, left: bi.hp }; }
     if (md === 'tug') { const T = tugInfo(game, list); return { kind: 'tug', team: T.rope > 0 ? 0 : T.rope < 0 ? 1 : -1 }; }
+    if (md === 'bomb') { const a = list.filter(isAlive); return { kind: 'bomb', win: a.length === 1 ? a[0].id : null, alive: a.map(p => p.id), bonus: BOMB_SURVIVE }; }
     return null;
   }
-  const endNow = () => { const u = { status: 'ended' }, r = game.result ? null : resultOf(); if (r) u.result = r; return api.update(P, u); };
+  const endNow = () => {
+    const u = { status: 'ended' }, r = game.result ? null : resultOf();
+    if (r) u.result = r;
+    // 💣 hết giờ: mỗi em còn sống +50
+    if (r?.kind === 'bomb') playersOf(game).filter(isAlive).forEach(p => { u[`players/${p.id}/score`] = p.score + BOMB_SURVIVE; });
+    return api.update(P, u);
+  };
 
   every(250, () => {
     if (!game || game.status !== 'playing') return;
@@ -671,7 +721,9 @@ function hostGame(pin) {
         <div class="card center">
           <h1>🏆 Results</h1>
           ${resultBanner(game, null)}
-          ${podiumHtml(list)}
+          <div id="awards" class="scene awscene"></div>
+          <h2 class="memeh">🏅 Awards</h2>
+          ${memesHtml(game, list)}
           <table class="res"><tr><th>#</th><th>Name</th><th>${SCORE_LBL[modeOf()] || 'Points'}</th><th>✅ Right</th><th>❌ Wrong</th><th>Score</th></tr>
           ${list.map((p, i) => `<tr><td>${medal(i)}</td><td>${nameTag(game, p)}</td><td><b>${p.score}</b></td><td>${p.right}</td><td>${p.wrong}</td><td>${p.right + p.wrong ? Math.round(p.right * 100 / (p.right + p.wrong)) + '%' : '–'}</td></tr>`).join('')}
           </table>
@@ -682,6 +734,7 @@ function hostGame(pin) {
           <button id="again" class="big ghost2">🔁 Play again: all words</button>
           <button id="newroom" class="ghost">🆕 New game</button>
         </div>`;
+      sceneOf($('#awards'), AwardShow, { reserve: 360, minH: 300, maxH: 470 })?.update(list);
       let nextMode = modeOf();
       $('#nextMode').onclick = e => {
         const b = e.target.closest('[data-mode]'); if (!b) return;
@@ -730,7 +783,7 @@ function hostGame(pin) {
 
   function update() {
     const list = playersOf(game);
-    if (view === 'ended') return fillReview(list);
+    if (view === 'ended') { $('#awards')?._scene?.update(list); return fillReview(list); }
     if (view === 'lobby') {
       const chip = p => `<div class="pchip ${p.online ? '' : 'off'} ${seenChips.has(p.id) ? '' : 'new'}" ${modeOf() === 'tug' ? `data-sw="${esc(p.id)}" title="Click = change team"` : ''}><span>${p.avatar}</span>${esc(p.name)}<button data-kick="${esc(p.id)}" title="Remove">×</button></div>`;
       if (modeOf() === 'tug' && list.length) {
@@ -894,9 +947,10 @@ function playerGame(pin) {
       if (e.target === me) {
         if (e.kind === 'pass') { toast('💣 ' + esc(e.text) + '<br>You have the bomb! Answer right to pass it!', 3500); sfx('robbed'); }
         else if (e.kind === 'boom') {
-          toast('💥 BOOM! The bomb blew up in your hands! −' + BOMB_LOSS, 4000); sfx('boom'); replay(document.body, 'boomshake');
+          toast(`💥 BOOM! You are OUT… −${BOMB_LOSS}<br>👻 You are a ghost now. Keep answering for points!`, 5000); sfx('boom'); replay(document.body, 'boomshake');
           if (phase === 'target') nextQuestion();
-        } else { toast(esc(e.text), 4000); sfx('robbed'); }
+        } else if (e.kind === 'win') { toast(`🏆 You are the last one standing! +${BOMB_WIN}`, 5000); sfx('jackpot'); }
+        else { toast(esc(e.text), 4000); sfx('robbed'); }
       }
     });
   }
@@ -946,9 +1000,9 @@ function playerGame(pin) {
       if (from) sfx(rank < 3 ? 'win' : 'coins');
       $app.innerHTML = `
         <div class="card center">
-          <div class="bigmedal">${rank < 3 ? medal(rank) : '🎉'}</div>
           ${resultBanner(game, me)}
           <h2>You are #${rank + 1} of ${list.length}</h2>
+          ${rank >= 0 ? memeCard(list[rank], rank, memeAwards(game, list).get(me), true) : ''}
           <div class="sub">${SCORE_LBL[modeOf()] || '💰 Points'}: <b>${m.score}</b> · ✅ ${m.right} right · ❌ ${m.wrong} wrong</div>
           <div id="mymiss"></div>
           ${podiumHtml(list)}
@@ -1110,13 +1164,14 @@ function playerGame(pin) {
     const B = game.bomb, stage = $('#stage');
     if (!(B?.state === 'live' && B.holder === me)) {
       phase = 'hit';
-      stage.innerHTML = '<div class="hitfx coin"><span>🪙</span><b>+10</b></div>';
+      const ghost = !isAlive(myInfo());
+      stage.innerHTML = `<div class="hitfx coin"><span>${ghost ? `<img class="hfimg" src="${artUrl('ghost')}" alt="👻">` : '🪙'}</span><b>+10</b>${ghost ? '<small>Ghost points 👻</small>' : ''}</div>`;
       sfx('coin');
       await changeScore(s => s + 10);
       return autoNext(stage, 600);
     }
     phase = 'target';
-    const others = playersOf(game).filter(p => p.id !== me), on = others.filter(p => p.online);
+    const others = playersOf(game).filter(p => p.id !== me && isAlive(p)), on = others.filter(p => p.online);
     let opts = on.length > 1 ? on.filter(p => p.id !== B.from) : on;
     if (!opts.length) opts = others;
     changeScore(s => s + 15);
@@ -1147,14 +1202,27 @@ function playerGame(pin) {
       bossLvlSeen = bi.lvl;
       h = `<span class="sbm">${bi.done ? '🏆' : bi.boss.e}</span><div class="shp"><div class="${bi.hp < bi.max * 0.3 ? 'low' : ''}" style="width:${bi.max ? (bi.hp / bi.max) * 100 : 0}%"></div></div><b>${bi.done ? 'Victory!' : `❤️ ${bi.hp}`}</b><small>${bi.done ? '' : `Boss ${bi.lvl + 1}/${bi.n}`}</small>`;
     } else if (md === 'bomb') {
-      const B = game.bomb, h0 = B && list.find(p => p.id === (B.state === 'boom' ? B.victim : B.holder));
-      hot = B?.state === 'live' && B.holder === me;
-      h = !B ? '💣 Get ready…' : B.state === 'boom' ? `💥 BOOM! ${h0 ? esc(who(h0)) : ''}` : hot ? '<b>💣 YOU have the bomb! Answer right to pass it!</b>' : `💣 The bomb is with <b>${h0 ? esc(who(h0)) : '…'}</b>`;
+      // 💣 hàng nhân vật: ai đang ôm bom (bom lắc + đèn đỏ), ai đã thành 👻
+      const B = game.bomb, live = B?.state === 'live', boom = B?.state === 'boom', h0 = B && list.find(p => p.id === (boom ? B.victim : B.holder));
+      const ghost = !isAlive(myInfo());
+      hot = live && B.holder === me;
+      document.body.classList.toggle('ghostmode', ghost);
+      const toks = byJoin(list).map(p => {
+        const dead = !isAlive(p), hold = live && B.holder === p.id, blast = boom && B.victim === p.id;
+        return `<div class="btok ${hold ? 'hold' : ''} ${dead ? 'dead' : ''} ${blast ? 'blast' : ''} ${p.id === me ? 'me' : ''}">
+          <div class="bav">${dead && !blast ? `<img src="${artUrl('ghost')}" alt="👻">` : `<span>${p.avatar}</span>`}${hold ? `<img class="bbomb" src="${artUrl('bomb')}" alt="💣">` : ''}${blast ? `<img class="bboom" src="${artUrl('boom')}" alt="💥">` : ''}</div>
+          <div class="bnm">${p.id === me ? 'YOU' : esc(p.name)}</div></div>`;
+      }).join('');
+      const msg = game.result?.kind === 'bomb' ? (game.result.win === me ? '🏆 YOU WIN! Last one standing!' : '🏁 Game over!')
+        : !B ? '💣 Get ready…' : boom ? `💥 BOOM! ${h0 ? esc(who(h0)) : ''} is OUT 👻`
+        : hot ? '💣 YOU have the bomb! Answer right to pass it!' : `💣 ${h0 ? esc(who(h0)) : '…'} has the bomb`;
+      h = `<div class="brow">${toks}</div><div class="bmsg">${msg}${ghost && !hot ? ' · <span class="gtag">👻 You are a ghost</span>' : ''}</div>`;
     } else if (md === 'tug') {
       const T = tugInfo(game, list), t = TEAMS[myInfo().team];
       h = `<span class="tme" style="background:${t?.c || '#999'}">${t ? t.e + ' ' + t.name : '…'}</span><div class="srope"><i class="z0"></i><i class="z1"></i><span class="sflag" style="left:${50 - T.pos * 30}%">🚩</span></div><b>${TEAMS[0].e}${T.s[0]} : ${T.s[1]}${TEAMS[1].e}</b>`;
     }
     el.classList.toggle('hot', hot);
+    el.classList.toggle('bstrip', md === 'bomb');
     $('#stage')?.classList.toggle('hot', hot);
     if (h !== stripKey) { el.innerHTML = h; stripKey = h; }
   }

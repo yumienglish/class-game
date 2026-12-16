@@ -432,3 +432,51 @@ body.tugmode { background: linear-gradient(180deg, #bfe8ff 0, #e7f7ff 40%, #c7ee
 body.tugmode .scene .scv { box-shadow: 0 6px 0 #3f7f2a, 0 14px 30px rgba(0, 60, 0, .25); }
 body.bossmode .hplay > .sub, body.bombmode .hplay > .sub { font-size: 1.15rem; text-align: center; }
 body.tugmode .hplay > .sub { font-size: 1.15rem; text-align: center; color: #2f5d1f; font-weight: 700; }
+
+/* ===== v12: hình ChatGPT (art/), 💣 có ma 👻, màn kết quả sân khấu + meme (cô 16/12) ===== */
+.awscene .scv { box-shadow: 0 6px 0 #3b1258, 0 14px 30px rgba(40, 0, 60, .35); }
+.memeh { margin: 14px 0 4px; }
+.memes { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin: 8px 0 16px; }
+.meme { width: 210px; background: #fff; border-radius: 18px; padding: 8px 8px 10px; box-shadow: 0 6px 0 rgba(0, 0, 0, .12), 0 10px 24px rgba(0, 0, 0, .15); transform: rotate(var(--r)); animation: memein .55s var(--d) both; }
+.meme .mimg { position: relative; border-radius: 12px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #fff7d1, #ffd98a); aspect-ratio: 1 / 1; display: grid; place-items: center; }
+.meme .mimg img { width: 84%; height: 84%; object-fit: contain; margin-top: 6%; }
+.meme .mt, .meme .mb { position: absolute; left: 4px; right: 4px; text-align: center; font-family: Impact, 'Anton', 'Arial Black', 'Baloo 2', sans-serif; font-weight: 900; text-transform: uppercase; color: #fff; letter-spacing: .5px; line-height: 1.05;
+  -webkit-text-stroke: 1.5px #000; paint-order: stroke fill; text-shadow: 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000; }
+.meme .mt { top: 6px; font-size: 1.45rem; }
+.meme .mb { bottom: 6px; font-size: 1.05rem; }
+.meme .mwho { margin-top: 8px; font-weight: 800; font-size: 1rem; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meme.big { width: min(300px, 80vw); margin: 10px auto 14px; animation: memebig .7s both; }
+.meme.big .mt { font-size: 1.9rem; } .meme.big .mb { font-size: 1.3rem; }
+.mk-doge { background: radial-gradient(circle at 50% 40%, #fff3b0, #ffc94d) !important; }
+.mk-stonks { background: radial-gradient(circle at 50% 40%, #e8ffe0, #7ee08a) !important; }
+.mk-fine { background: radial-gradient(circle at 50% 40%, #ffe1c2, #ff9a5c) !important; }
+.mk-cry, .mk-hamster { background: radial-gradient(circle at 50% 40%, #e6f2ff, #8ec5ff) !important; }
+.mk-shock { background: radial-gradient(circle at 50% 40%, #fff0f6, #ff9ccd) !important; }
+.mk-buff { background: radial-gradient(circle at 50% 40%, #f1e8ff, #b794ff) !important; }
+.mk-dizzy { background: radial-gradient(circle at 50% 40%, #f3f3f3, #b8c0cc) !important; }
+@keyframes memein { from { opacity: 0; transform: translateY(30px) scale(.7) rotate(calc(var(--r) * 4)); } to { opacity: 1; transform: rotate(var(--r)); } }
+@keyframes memebig { 0% { opacity: 0; transform: scale(.4) rotate(-12deg); } 60% { opacity: 1; transform: scale(1.08) rotate(3deg); } 100% { transform: none; } }
+
+/* 💣 dải trên điện thoại: hàng nhân vật, ai ôm bom, ai đã thành ma */
+.pstrip.bstrip { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px; background: rgba(30, 12, 55, .9); color: #fff; }
+.pstrip.bstrip.hot { background: linear-gradient(180deg, #b91c1c, #e0364f); animation: pulse .7s infinite; justify-content: flex-start; }
+.brow { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.btok { display: flex; flex-direction: column; align-items: center; width: 62px; }
+.btok .bav { position: relative; width: 50px; height: 50px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 1.9rem; line-height: 1; border: 3px solid #a78bfa; }
+.btok.me .bav { border-color: #ffd36b; box-shadow: 0 0 0 3px rgba(255, 211, 107, .45); }
+.btok .bnm { margin-top: 2px; font-size: .78rem; font-weight: 800; max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btok.me .bnm { color: #ffd36b; }
+.btok.hold .bav { border-color: #ff4d6d; box-shadow: 0 0 16px 5px rgba(255, 77, 109, .85); animation: cgshake .22s infinite; }
+.btok .bbomb { position: absolute; width: 36px; right: -14px; bottom: -10px; animation: cgwob .45s infinite alternate; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .5)); }
+.btok.dead .bav { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .3); }
+.btok.dead .bav img { width: 44px; opacity: .9; animation: cgfloat 2s ease-in-out infinite; }
+.btok.dead .bnm { opacity: .6; }
+.btok .bboom { position: absolute; width: 84px; left: 50%; top: 50%; animation: cgboom .6s both; pointer-events: none; }
+.bmsg { text-align: center; font-weight: 800; font-size: 1.05rem; }
+.gtag { background: rgba(255, 255, 255, .2); border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
+body.ghostmode .pbar .pme::after { content: ' 👻'; }
+.hitfx .hfimg { height: 5.5rem; animation: cgfloat 1.5s ease-in-out infinite; }
+@keyframes cgwob { from { transform: rotate(-14deg); } to { transform: rotate(10deg) scale(1.12); } }
+@keyframes cgshake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px) rotate(-3deg); } 75% { transform: translateX(2px) rotate(3deg); } }
+@keyframes cgfloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes cgboom { from { transform: translate(-50%, -50%) scale(.3); } to { transform: translate(-50%, -50%) scale(1.15); } }
