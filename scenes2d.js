@@ -10,7 +10,7 @@ const byJoin = list => [...list].sort((a, b) => a.joinedAt - b.joinedAt || (a.id
 const colorsOf = list => { const m = {}; byJoin(list).forEach((p, i) => { m[p.id] = PAL[i % PAL.length]; }); return m; };
 
 // ---------- hình vẽ bằng ChatGPT (art/*.webp, cắt từ tấm sprite – nguồn ở yumi-art/class-game) ----------
-const ART_V = 1, ART = new Map();
+const ART_V = 2, ART = new Map();
 export function art(name) {
   let im = ART.get(name);
   if (!im) { im = new Image(); im.decoding = 'async'; im.src = `art/${name}.webp?v=${ART_V}`; ART.set(name, im); }
@@ -635,14 +635,8 @@ export class BombParty extends Scene {
 
 // =================== 🪢 KÉO CO: sân trường, 2 đội nhân vật ChatGPT (art tr*/tb*) nắm dây kéo ===================
 // điểm nắm tay trong hình đang kéo (tỉ lệ theo hình) → dây thừng đi qua đúng chỗ này
-// 2 nắm tay mỗi hình [cx, cy, rx, ry] (tỉ lệ ảnh): dây đi qua giữa 2 nắm, vẽ lại nắm tay đè lên dây
-const FISTS = {
-  tr0: [[0.746, 0.585, 0.06, 0.07], [0.82, 0.537, 0.066, 0.08]],
-  tr1: [[0.843, 0.569, 0.064, 0.07], [0.92, 0.524, 0.066, 0.082]],
-  tb0: [[0.249, 0.58, 0.06, 0.072], [0.178, 0.53, 0.066, 0.08]],
-  tb1: [[0.196, 0.568, 0.064, 0.072], [0.119, 0.524, 0.066, 0.082]],
-};
-const FIST = Object.fromEntries(Object.entries(FISTS).map(([k, [a, b]]) => [k, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]));
+// hình kéo co có dây trong tay (ChatGPT 16/12): neo = mép nắm tay trước, ở tâm dây; th = độ dày dây / chiều cao hình
+const GRIP = { tr0: [0.7431, 0.638], tr1: [0.8102, 0.6307], tb0: [0.2325, 0.6189], tb1: [0.2009, 0.6024] }, ROPE_TH = 0.065;
 export class TugWar extends Scene {
   init() {
     this.list = []; this.T = null; this.pos = 0; this.posT = 0; this.prevS = null; this.pull = [0, 0]; this.won = null; this.wonT = 0;
@@ -652,8 +646,8 @@ export class TugWar extends Scene {
   geo() {
     const W = this.w, H = this.h, floor = H * 0.84;
     const m = Math.max(1, ...[0, 1].map(k => this.list.filter(p => p.team === k).length));
-    const h = Math.min(clamp(H * 0.44, 120, 280), (W * 0.4) / (m * 0.62 + 0.45));
-    return { W, H, floor, h, ropeY: floor - h * 0.5, Z: W * 0.17, sp: h * 0.62, gap: W * 0.06 + h * 0.12 };
+    const h = Math.min(clamp(H * 0.5, 130, 320), (W * 0.4) / (m * 0.62 + 0.45));
+    return { W, H, floor, h, ropeY: floor - h * 0.39, Z: W * 0.17, sp: h * 0.62, gap: W * 0.06 + h * 0.12 };
   }
   update(list, T, result) {
     this.list = byJoin(list); this.T = T; this.posT = T.pos;
@@ -701,20 +695,13 @@ export class TugWar extends Scene {
     g.fillStyle = '#5c3a1d'; g.beginPath(); g.ellipse(W / 2, my, W * 0.075, G.h * 0.09, 0, 0, 7); g.fill();
     g.fillStyle = '#7a5230'; g.beginPath(); g.ellipse(W / 2 - 4, my - 3, W * 0.058, G.h * 0.06, 0, 0, 7); g.fill();
     g.fillStyle = 'rgba(255,255,255,.28)'; for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(W / 2 + Math.sin(t + i * 2) * W * 0.03, my + (i - 1) * G.h * 0.025, 7, 3, 0, 0, 7); g.fill(); }
-    const hold = this.won === null;
-    if (!hold) this.rope(G, off);
-    // 2 đội (người xa giữa vẽ trước); đang kéo: dây đè lên người rồi vẽ lại nắm tay đè lên dây
-    const grips = [];
+    // dây phía sau, các bạn cầm đoạn dây vẽ sẵn trong hình (người xa giữa vẽ trước)
+    this.rope(G, off);
+    this.flag(G, off);
     [0, 1].forEach(k => {
       const mem = this.list.filter(p => p.team === k);
-      mem.map((p, i) => ({ p, i })).reverse().forEach(({ p, i }) => { const gr = this.person(p, k, i, G, off); if (gr) grips.push(gr); });
+      mem.map((p, i) => ({ p, i })).reverse().forEach(({ p, i }) => this.person(p, k, i, G, off));
     });
-    if (hold) {
-      this.rope(G, off);
-      grips.forEach(([n, x, y, h, o]) => { g.globalAlpha = o.a; this.pic(n, x, y, h, o); });
-      g.globalAlpha = 1;
-    }
-    this.flag(G, off);
     // 2 đội (người xa giữa vẽ trước)
     [0, 1].forEach(k => {
       const mem = this.list.filter(p => p.team === k);
@@ -724,18 +711,19 @@ export class TugWar extends Scene {
   }
   rope(G, off) {
     const g = this.g, { W, ropeY } = G, t = this.t;
-    const sag = Math.sin(t * 9) * (this.pull[0] + this.pull[1]) * 3 + (this.won === null ? 0 : G.h * 0.04), rw = clamp(G.h * 0.068, 8, 19);
-    const P = u => { const x0 = -30, x1 = W + 30, cx = W / 2 + off, cy = ropeY + 4 + sag; return [(1 - u) * (1 - u) * x0 + 2 * u * (1 - u) * cx + u * u * x1, (1 - u) * (1 - u) * ropeY + 2 * u * (1 - u) * cy + u * u * ropeY]; };
-    const path = () => { g.beginPath(); g.moveTo(-30, ropeY); g.quadraticCurveTo(W / 2 + off, ropeY + 4 + sag, W + 30, ropeY); };
-    g.lineCap = 'round';
-    g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = rw + 2; g.save(); g.translate(0, rw * 0.45); path(); g.stroke(); g.restore();
-    g.strokeStyle = '#4a2c10'; g.lineWidth = rw + 4; path(); g.stroke();
-    g.strokeStyle = '#c99a5b'; g.lineWidth = rw; path(); g.stroke();
-    g.strokeStyle = 'rgba(255,236,190,.55)'; g.lineWidth = rw * 0.22; g.save(); g.translate(0, -rw * 0.22); path(); g.stroke(); g.restore();
-    // vân xoắn chéo
-    g.strokeStyle = '#8a5a2b'; g.lineWidth = Math.max(1.5, rw * 0.16); g.beginPath();
-    const step = rw * 0.75, n = Math.ceil((W + 60) / step), sh = ((off % step) + step) % step;
-    for (let k = -1; k <= n; k++) { const u = clamp((k * step + sh + 30) / (W + 60), 0, 1), [x, y] = P(u); g.moveTo(x - rw * 0.28, y + rw * 0.42); g.lineTo(x + rw * 0.28, y - rw * 0.42); }
+    const sag = this.won === null ? 0 : G.h * 0.05, th = G.h * ROPE_TH;
+    const path = () => { g.beginPath(); g.moveTo(-30, ropeY); g.quadraticCurveTo(W / 2 + off, ropeY + sag * 2, W + 30, ropeY); };
+    const yAt = x => { const u = clamp((x + 30) / (W + 60), 0, 1); return ropeY + 2 * u * (1 - u) * sag * 2; };
+    g.lineCap = 'butt';
+    g.strokeStyle = 'rgba(0,0,0,.22)'; g.lineWidth = th; g.save(); g.translate(0, th * 0.5); path(); g.stroke(); g.restore();
+    g.strokeStyle = '#1c0b08'; g.lineWidth = th; path(); g.stroke();
+    g.strokeStyle = '#a8653a'; g.lineWidth = th * 0.74; path(); g.stroke();
+    g.strokeStyle = '#efb978'; g.lineWidth = th * 0.5; g.save(); g.translate(0, -th * 0.08); path(); g.stroke(); g.restore();
+    g.strokeStyle = 'rgba(250,230,179,.9)'; g.lineWidth = th * 0.12; g.save(); g.translate(0, -th * 0.2); path(); g.stroke(); g.restore();
+    // vân xoắn (bện) như dây trong hình
+    const step = th * 0.95, n = Math.ceil((W + 60) / step), sh = ((off % step) + step) % step, hh = th * 0.37;
+    g.lineCap = 'round'; g.strokeStyle = '#3a1a0c'; g.lineWidth = Math.max(1.2, th * 0.11); g.beginPath();
+    for (let k = -1; k <= n; k++) { const x = k * step + sh - 30, y = yAt(x); g.moveTo(x - hh * 0.55, y + hh); g.quadraticCurveTo(x + hh * 0.1, y + hh * 0.1, x + hh * 0.55, y - hh); }
     g.stroke();
   }
   flag(G, off) {
@@ -750,7 +738,7 @@ export class TugWar extends Scene {
   person(p, k, i, G, off) {
     const g = this.g, t = this.t, tm = this.teams[k], dir = k ? 1 : -1, name = tm.k + (i % 2);
     const win = this.won === k, lose = this.won === 1 - k, h = G.h;
-    let x = G.W / 2 + off + dir * (G.gap + i * G.sp), grip = null;
+    let x = G.W / 2 + off + dir * (G.gap + i * G.sp);
     g.globalAlpha = p.online === false ? 0.45 : 1;
     g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x + dir * h * 0.08, G.floor + 2, h * 0.3, h * 0.06, 0, 0, 7); g.fill();
     if (win) {
@@ -761,10 +749,8 @@ export class TugWar extends Scene {
       this.pic(tm.k + 'l' + (i % 2), sx + dir * h * 0.1, G.floor + h * 0.04, h * 0.8, { rot: Math.sin(this.wonT * 3 + i) * 0.04 * (1 - k2) });
       if (k2 < 1 && Math.random() < 0.3) this.parts.push({ x: sx, y: G.floor, vx: rnd(-60, 60), vy: rnd(-200, -80), g: 600, life: 0.6, age: 0, r: rnd(3, 6), c: '#6b4423', kind: '', spin: 0, grow: 0 });
     } else {
-      const f = FIST[name] || [0.5, 0.5], jerk = this.pull[k] * h * 0.07, wob = Math.sin(t * 7 + i * 1.7) * h * 0.008;
-      const o = { ax: f[0], ay: f[1], rot: dir * (0.04 * this.pull[k] + Math.sin(t * 5 + i) * 0.01) };
-      const ok = this.pic(name, x + dir * jerk, G.ropeY + wob, h, o);
-      if (ok && FISTS[name]) grip = [name, x + dir * jerk, G.ropeY + wob, h, { ...o, clip: FISTS[name], a: g.globalAlpha }];
+      const f = GRIP[name] || [0.5, 0.5], jerk = this.pull[k] * h * 0.07, wob = 0;
+      const ok = this.pic(name, x + dir * jerk, G.ropeY + wob, h, { ax: f[0], ay: f[1], rot: dir * 0.012 * this.pull[k] });
       if (!ok) this.avatar(x + dir * h * 0.2, G.ropeY - h * 0.2, h * 0.18, p, tm.c);
       if (this.pull[k] > 0.4) this.emoji('💦', x + dir * h * 0.55, G.ropeY - h * 0.42, h * 0.14);
     }
@@ -772,7 +758,6 @@ export class TugWar extends Scene {
     const fs = clamp(h * 0.085, 12, 20), ly = G.floor + fs * 1.1;
     this.label(x + dir * h * 0.15, ly, `${p.avatar} ${p.name}`, { size: fs, maxW: Math.max(70, G.sp * 1.05), bg: tm.c, c: '#fff', border: '#fff' });
     g.globalAlpha = 1;
-    return grip;
   }
   boards(G) {
     const g = this.g, { W, H } = G, T = this.T || { s: [0, 0], n: [0, 0] };
