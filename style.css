@@ -374,7 +374,9 @@ body.bossmode .mini { background: rgba(255, 255, 255, .85); }
 body.bossmode .mini .lb-row .rk, body.bossmode .mini .lb-row .sc { color: var(--ink); }
 
 /* 💣 Bom */
-body.bombmode { background: radial-gradient(circle at 50% 40%, #fff6e8 0, #ffe0b8 60%, #ffc98f 100%) fixed; }
+body.bombmode { background: radial-gradient(circle at 50% 30%, #5a2d7a 0, #2a1450 60%, #170a2e 100%) fixed; }
+body.bombmode .htitle, body.bombmode .pme, body.bombmode .hplay > .sub, body.bombmode .prank { color: #fff; }
+body.bombmode .mini { background: rgba(255, 255, 255, .85); }
 .bombarena { position: relative; width: min(100%, 62vh, 680px); aspect-ratio: 1; margin: 6px auto; border-radius: 50%;
   background: radial-gradient(circle, #fff9ef 0, #ffe9c9 55%, #f8cf98 56%, #f3c07f 70%, transparent 71%); }
 .bombarena.shake { animation: shake .6s; }
@@ -423,3 +425,10 @@ body.tugmode { background: linear-gradient(180deg, #bfe8ff 0, #e7f7ff 40%, #c7ee
 .tlobby { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
 .tcol { display: flex; flex-direction: column; gap: 6px; align-items: center; border: 3px solid var(--tc); border-radius: 18px; padding: 8px; min-height: 80px; }
 .tcol .pchip { cursor: pointer; }
+
+/* ===== v11: cảnh 2D canvas cho Boss / Bom / Kéo co (cô 16/12) ===== */
+.scene { margin: 10px 0 6px; }
+.scene .scv { display: block; width: 100%; border-radius: 24px; box-shadow: 0 6px 0 rgba(0, 0, 0, .35), 0 14px 30px rgba(0, 0, 0, .3); }
+body.tugmode .scene .scv { box-shadow: 0 6px 0 #3f7f2a, 0 14px 30px rgba(0, 60, 0, .25); }
+body.bossmode .hplay > .sub, body.bombmode .hplay > .sub { font-size: 1.15rem; text-align: center; }
+body.tugmode .hplay > .sub { font-size: 1.15rem; text-align: center; color: #2f5d1f; font-weight: 700; }

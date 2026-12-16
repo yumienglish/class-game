@@ -2,3 +2,6 @@ Audio in this folder is CC0 (public domain):
 - Sound effects: Kenney.nl "Music Jingles" + "Interface Sounds" (CC0) - https://kenney.nl
 - music-game.mp3: "Pirate Game Tune" (CC0) - https://opengameart.org/content/pirate-game-tune
 - music-lobby.mp3: "Pirate Ship Theme Loop" (CC0) - https://opengameart.org/content/pirate-ship-theme-loop
+- music-boss.mp3: "8-bit Danger!! Strong Boss" by HydroGene (CC0) - https://opengameart.org/content/8-bit-danger-strong-boss
+- music-bomb.mp3: "Countdown to Myocardial Infarction" by Peter Gresser (CC0, posted by josepharaoh99) - https://opengameart.org/content/countdown-to-myocardial-infarction
+- music-tug.mp3: "Children's March Theme" by CleytonKauffman (CC0) - https://opengameart.org/content/childrens-march-theme

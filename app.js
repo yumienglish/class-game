@@ -1,6 +1,7 @@
 import { connect } from './backend.js?v=2';
-import { sfx, music, musicSpeed, controls } from './sound.js?v=3';
+import { sfx, music, musicSpeed, controls } from './sound.js?v=4';
 import { SeaRace } from './race2d.js?v=2';
+import { BossFight, BombParty, TugWar } from './scenes2d.js?v=1';
 
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -266,112 +267,19 @@ function setTheme(md) { Object.values(THEMES).forEach(c => document.body.classLi
 const replay = (el, c) => { if (!el) return; el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
 const byJoin = list => [...list].sort((a, b) => a.joinedAt - b.joinedAt || (a.id < b.id ? -1 : 1));
 
-// ---------- 🐙 Boss: màn chiếu ----------
+// ---------- 🐙 Boss / 💣 Bom / 🪢 Kéo co: cảnh 2D canvas (scenes2d.js) ----------
+function sceneOf(el, Cls, opt = {}) {
+  if (!el) return null;
+  if (!el._scene) { el.innerHTML = '<canvas class="scv"></canvas>'; el._scene = new Cls(el.firstChild, { sfx, now: () => api.now(), ...opt }); }
+  return el._scene;
+}
 function renderBoss(el, game, list) {
-  const bi = bossInfo(game, list);
-  if (!el || !bi) return;
-  const q = s => el.querySelector(s);
-  if (!el._b) {
-    el.innerHTML = '<div class="bname"></div><div class="bmon"><span class="bm"></span></div><div class="hpbar"><div class="hpfill"></div><div class="hptxt"></div></div><div class="bfloats"></div>';
-    el._b = { lvl: null, prev: null };
-  }
-  const st = el._b;
-  if (st.lvl !== bi.lvl) {
-    const first = st.lvl === null; st.lvl = bi.lvl;
-    const show = () => {
-      q('.bm').textContent = bi.done ? '🏆' : bi.boss.e;
-      q('.bmon').className = 'bmon enter';
-      q('.bname').innerHTML = bi.done ? '🎉 All bosses defeated!' : `Boss ${bi.lvl + 1}/${bi.n}: <b>${esc(bi.boss.name)}</b>`;
-    };
-    if (first) show(); else { q('.bmon').className = 'bmon die'; setTimeout(show, 1300); }
-  }
-  const pct = bi.max ? (bi.hp / bi.max) * 100 : 0;
-  q('.hpfill').style.width = pct + '%';
-  q('.hpfill').classList.toggle('low', pct < 30);
-  q('.hptxt').textContent = bi.done ? '💀 0' : `❤️ ${bi.hp} / ${bi.max}`;
-  const floater = (txt, cls) => {
-    const f = document.createElement('div');
-    f.className = 'fl ' + cls; f.textContent = txt;
-    f.style.left = 18 + Math.random() * 64 + '%'; f.style.top = 22 + Math.random() * 40 + '%';
-    q('.bfloats').appendChild(f); setTimeout(() => f.remove(), 1500);
-  };
-  let hit = false;
-  if (st.prev) list.forEach(p => {
-    const [s0, w0] = st.prev[p.id] || [p.score, p.wrong];
-    const ds = p.score - s0, dw = p.wrong - w0;
-    if (ds > 0) { floater(`${p.avatar} −${ds}${ds > BOSS_HIT ? ' CRIT!' : ''}`, ds > BOSS_HIT ? 'crit' : 'dmg'); hit = true; }
-    if (dw > 0) floater(`💚 +${dw * BOSS_HEAL}`, 'heal');
-  });
-  st.prev = Object.fromEntries(list.map(p => [p.id, [p.score, p.wrong]]));
-  if (hit && !q('.bmon').classList.contains('die')) { q('.bmon').classList.remove('enter'); replay(q('.bmon'), 'hit'); sfx('hit'); }
+  const bi = bossInfo(game, list); if (!bi) return;
+  sceneOf(el, BossFight)?.update({ ...bi, e: bi.done ? '🏆' : bi.boss.e, name: bi.boss.name }, list);
 }
+function renderBomb(el, game, list) { sceneOf(el, BombParty)?.update(list, game.bomb); }
+function renderTug(el, game, list) { sceneOf(el, TugWar)?.update(list, tugInfo(game, list), game.result); }
 
-// ---------- 💣 Bom: các em ngồi vòng tròn, bom bay tới người cầm ----------
-function renderBomb(el, game, list) {
-  if (!el) return;
-  const B = game.bomb;
-  if (!el._s) {
-    el.innerHTML = '<div class="bseats"></div><div class="bombx"><span class="bb">💣</span><span class="spark">✨</span></div><div class="boomfx">💥</div>';
-    el._s = { key: '' };
-  }
-  const seats = el.querySelector('.bseats'), ps = byJoin(list), n = Math.max(1, ps.length);
-  const at = i => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / n; return [Math.cos(a), Math.sin(a)]; };
-  const keep = new Set();
-  let hp = null, vp = null;
-  ps.forEach((p, i) => {
-    keep.add(p.id);
-    let s = [...seats.children].find(c => c.dataset.id === p.id);
-    if (!s) {
-      s = document.createElement('div'); s.className = 'seat'; s.dataset.id = p.id;
-      s.innerHTML = '<span class="sav"></span><span class="snm"></span><span class="ssc"></span>';
-      seats.appendChild(s);
-    }
-    const [x, y] = at(i);
-    s.style.left = 50 + 40 * x + '%'; s.style.top = 50 + 37 * y + '%';
-    s.querySelector('.sav').textContent = p.avatar;
-    s.querySelector('.snm').textContent = p.name;
-    s.querySelector('.ssc').textContent = `🪙 ${p.score}` + (p.booms ? ` · 💥${p.booms}` : '');
-    s.classList.toggle('hold', B?.state === 'live' && B.holder === p.id);
-    s.classList.toggle('off', !p.online);
-    if (B?.holder === p.id) hp = [x, y];
-    if (B?.victim === p.id) vp = [x, y];
-  });
-  [...seats.children].forEach(c => { if (!keep.has(c.dataset.id)) c.remove(); });
-  const bx = el.querySelector('.bombx');
-  bx.classList.toggle('gone', B?.state === 'boom');
-  const [x, y] = B?.state === 'live' && hp ? [50 + 21 * hp[0], 50 + 19 * hp[1]] : [50, 50];
-  bx.style.left = x + '%'; bx.style.top = y + '%';
-  const key = B ? B.n + B.state : '';
-  if (key !== el._s.key) {
-    const prev = el._s.key; el._s.key = key;
-    if (prev && B?.state === 'boom' && vp) {
-      const f = el.querySelector('.boomfx');
-      f.style.left = 50 + 40 * vp[0] + '%'; f.style.top = 50 + 37 * vp[1] + '%';
-      replay(f, 'go'); replay(el, 'shake'); sfx('boom');
-    } else if (prev && B?.state === 'live') sfx(prev.endsWith('boom') ? 'start' : 'swap');
-  }
-}
-
-// ---------- 🪢 Kéo co: dây ngang, cờ 🚩 chạy về đội đang thắng ----------
-function renderTug(el, game, list) {
-  if (!el) return;
-  const T = tugInfo(game, list);
-  if (!el._t) {
-    el.innerHTML = `<div class="tzone z0"></div><div class="tzone z1"></div><div class="tmid"></div><div class="trope"></div><div class="tknot">🚩</div>
-      ${TEAMS.map((t, k) => `<div class="tside s${k}"><div class="thead" style="background:${t.c}">${t.e} ${t.name} <b></b></div><div class="tmem"></div></div>`).join('')}`;
-    el._t = { s: null, m: ['', ''] };
-  }
-  TEAMS.forEach((t, k) => {
-    const side = el.querySelector('.s' + k);
-    side.querySelector('b').textContent = T.s[k];
-    const h = list.filter(p => p.team === k).map(p => `<div class="tp ${p.online ? '' : 'off'}"><span>${p.avatar}</span><small>${esc(p.name)}</small></div>`).join('');
-    if (h !== el._t.m[k]) { side.querySelector('.tmem').innerHTML = h; el._t.m[k] = h; }
-    if (el._t.s && T.s[k] > el._t.s[k]) { replay(side, 'pull'); sfx('hit'); }
-  });
-  el._t.s = T.s;
-  el.querySelector('.tknot').style.left = 50 - T.pos * 30 + '%';
-  el.querySelector('.trope').style.transform = `translateX(${(-T.pos * 30) / 1.8}%)`;
-}
 function resultBanner(game, me) {
   const r = game.result, md = game.mode;
   if (md === 'boss' && r) return r.win ? `<div class="banner win">🏆 The class beat all ${r.n} bosses!</div>`
@@ -667,9 +575,8 @@ function hostGame(pin) {
     svTick();
     if (modeOf() === 'bomb') {
       bombTick();
-      const B = game.bomb, bx = $('#bomb .bombx');
+      const B = game.bomb;
       const l = B?.state === 'live' ? B.explodeAt - api.now() : Infinity;
-      if (bx) bx.classList.toggle('hot', l < 5000);
       const f = Math.ceil(l / 500);
       if (l > 0 && l < 5000 && f !== lastFuse) { lastFuse = f; sfx('tick'); }
     }
@@ -737,7 +644,7 @@ function hostGame(pin) {
       };
     } else if (view === 'playing') {
       lastEv = null; lastSec = null; evReady = false;
-      music('game');
+      music(['boss', 'bomb', 'tug'].includes(modeOf()) ? modeOf() : 'game');
       if (from === 'lobby') sfx('start');
       svShown = '';
       const md = modeOf();
@@ -747,9 +654,9 @@ function hostGame(pin) {
           <div class="htop"><div class="htitle">${MODES[md].split(' ')[0]} ${esc(game.title)}</div><div class="hpin">PIN ${fmtPin(pin)}</div><div id="htimer" class="htimer"></div></div>
           ${md === 'race' ? `<div id="race" class="race"></div><div class="sub">First to <b>${GOAL}</b> steps reaches the treasure 🏴‍☠️</div>`
             : md === 'survival' ? `<div class="svwrap"><div id="svq" class="svq"></div><div id="svp" class="svp"></div></div>`
-            : md === 'boss' ? '<div class="bosswrap"><div id="boss" class="bossarena"></div><div id="board" class="board"></div></div>'
-            : md === 'bomb' ? '<div id="bomb" class="bombarena"></div><div class="sub">Got the 💣? Answer right to pass it! Nobody knows when it goes BOOM…</div>'
-            : md === 'tug' ? '<div id="tug" class="tugfield"></div><div class="sub">Pull the 🚩 into your team’s zone to win!</div>'
+            : md === 'boss' ? '<div id="boss" class="scene"></div><div class="sub">Right answer = hit the boss ⚔️ · 3 in a row = CRIT · Wrong = the boss heals 💚</div>'
+            : md === 'bomb' ? '<div id="bomb" class="scene"></div><div class="sub">Got the 💣? Answer right to pass it! Nobody knows when it goes BOOM…</div>'
+            : md === 'tug' ? '<div id="tug" class="scene"></div><div class="sub">Pull the 🚩 past your team’s line to win!</div>'
             : '<div id="board" class="board"></div>'}
           <div id="feed" class="feed"></div>
           <div class="row"><button id="plus" class="ghost">➕ 1 min</button><button id="stop" class="ghost">⏹ End now</button></div>
@@ -859,7 +766,6 @@ function hostGame(pin) {
           <span class="ok">${R && R.state === 'q' && p.hearts > 0 ? (p.ans && p.ans.n === R.n ? '✅' : '⏳') : ''}</span></div>`).join('');
       } else if (md === 'boss') {
         renderBoss($('#boss'), game, list);
-        renderBoard($('#board'), list, null, 58);
       } else if (md === 'bomb') renderBomb($('#bomb'), game, list);
       else if (md === 'tug') {
         renderTug($('#tug'), game, list);

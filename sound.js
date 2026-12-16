@@ -23,7 +23,7 @@ function ensure() {
 const AUDIO = new URL('./audio/', import.meta.url).href;
 const SFX_FILES = ['correct', 'wrong', 'start', 'coins', 'jackpot', 'magic', 'steal', 'lose', 'robbed', 'timeup', 'click', 'pop', 'chests', 'open', 'swap', 'empty', 'tick'];
 const COMBO = { win: [['jackpot', 0], ['start', 0.95]], coin: [['coins', 0]] };
-const MUSIC_FILES = { lobby: 'music-lobby', game: 'music-game' };
+const MUSIC_FILES = { lobby: 'music-lobby', game: 'music-game', boss: 'music-boss', bomb: 'music-bomb', tug: 'music-tug' };
 const bufs = {}, loading = {};
 function load(name) {
   if (bufs[name]) return Promise.resolve(bufs[name]);
@@ -147,10 +147,10 @@ export function music(name) {
   if (mNode) { const n = mNode; mNode = null; try { n.g.gain.setTargetAtTime(0, ctx.currentTime, 0.3); n.s.stop(ctx.currentTime + 1.5); } catch {} }
   if (!name || !ensure()) return;
   const file = MUSIC_FILES[name];
-  if (!file) return synthMusic(name);
+  if (!file) return synthMusic(name in SONGS ? name : 'game');
   load(file).then(b => {
     if (mName !== name) return;
-    if (!b) return synthMusic(name);
+    if (!b) return name in SONGS ? synthMusic(name) : load(MUSIC_FILES.game).then(g => { if (mName !== name) return; if (!g) return synthMusic('game'); mNode = playBuf(g, ctx.currentTime + 0.05, musicBus, 0.0001, true); mNode.g.gain.setTargetAtTime(2, ctx.currentTime + 0.05, 0.6); });
     mNode = playBuf(b, ctx.currentTime + 0.05, musicBus, 0.0001, true);
     mNode.g.gain.setTargetAtTime(2, ctx.currentTime + 0.05, 0.6);
   });
