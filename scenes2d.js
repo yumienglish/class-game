@@ -143,6 +143,7 @@ class Scene {
     const g = this.g, sc = o.scale ?? h / im.naturalHeight, w = im.naturalWidth * sc, hh = im.naturalHeight * sc, ax = o.ax ?? 0.5, ay = o.ay ?? 1;
     g.save(); g.translate(x, y); if (o.rot) g.rotate(o.rot); if (o.flip) g.scale(-1, 1); if (o.sx || o.sy) g.scale(o.sx || 1, o.sy || 1);
     g.globalAlpha = (o.alpha ?? 1) * g.globalAlpha; if (o.filter) g.filter = o.filter;
+    if (o.clip) { g.beginPath(); o.clip.forEach(([cx, cy, rx, ry]) => { g.moveTo((cx - ax + rx) * w, (cy - ay) * hh); g.ellipse((cx - ax) * w, (cy - ay) * hh, rx * w, ry * hh, 0, 0, 7); }); g.clip(); }
     g.drawImage(im, -w * ax, -hh * ay, w, hh);
     if (o.tint && o.tintA > 0) { g.filter = 'none'; g.globalAlpha = (o.alpha ?? 1) * clamp(o.tintA, 0, 1); g.drawImage(this.tinted(name, o.tint), -w * ax, -hh * ay, w, hh); }
     g.restore(); return true;
@@ -634,7 +635,14 @@ export class BombParty extends Scene {
 
 // =================== 🪢 KÉO CO: sân trường, 2 đội nhân vật ChatGPT (art tr*/tb*) nắm dây kéo ===================
 // điểm nắm tay trong hình đang kéo (tỉ lệ theo hình) → dây thừng đi qua đúng chỗ này
-const FIST = { tr0: [0.84, 0.5], tr1: [0.93, 0.48], tb0: [0.16, 0.51], tb1: [0.1, 0.5] };
+// 2 nắm tay mỗi hình [cx, cy, rx, ry] (tỉ lệ ảnh): dây đi qua giữa 2 nắm, vẽ lại nắm tay đè lên dây
+const FISTS = {
+  tr0: [[0.746, 0.585, 0.06, 0.07], [0.82, 0.537, 0.066, 0.08]],
+  tr1: [[0.843, 0.569, 0.064, 0.07], [0.92, 0.524, 0.066, 0.082]],
+  tb0: [[0.249, 0.58, 0.06, 0.072], [0.178, 0.53, 0.066, 0.08]],
+  tb1: [[0.196, 0.568, 0.064, 0.072], [0.119, 0.524, 0.066, 0.082]],
+};
+const FIST = Object.fromEntries(Object.entries(FISTS).map(([k, [a, b]]) => [k, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]));
 export class TugWar extends Scene {
   init() {
     this.list = []; this.T = null; this.pos = 0; this.posT = 0; this.prevS = null; this.pull = [0, 0]; this.won = null; this.wonT = 0;
@@ -693,19 +701,20 @@ export class TugWar extends Scene {
     g.fillStyle = '#5c3a1d'; g.beginPath(); g.ellipse(W / 2, my, W * 0.075, G.h * 0.09, 0, 0, 7); g.fill();
     g.fillStyle = '#7a5230'; g.beginPath(); g.ellipse(W / 2 - 4, my - 3, W * 0.058, G.h * 0.06, 0, 0, 7); g.fill();
     g.fillStyle = 'rgba(255,255,255,.28)'; for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(W / 2 + Math.sin(t + i * 2) * W * 0.03, my + (i - 1) * G.h * 0.025, 7, 3, 0, 0, 7); g.fill(); }
-    // dây thừng (bện) – vẽ trước để nắm tay đè lên
-    const sag = Math.sin(t * 9) * (this.pull[0] + this.pull[1]) * 3, rw = clamp(G.h * 0.055, 7, 15);
-    const rope = () => { g.beginPath(); g.moveTo(-30, ropeY); g.quadraticCurveTo(W / 2 + off, ropeY + 5 + sag, W + 30, ropeY); };
-    g.lineCap = 'round'; g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = rw + 4; g.save(); g.translate(0, rw * 0.6); rope(); g.stroke(); g.restore();
-    g.strokeStyle = '#7a5226'; g.lineWidth = rw; rope(); g.stroke();
-    g.strokeStyle = '#d9b26f'; g.lineWidth = rw * 0.55; g.setLineDash([rw * 0.9, rw * 0.7]); g.lineDashOffset = -off; rope(); g.stroke(); g.setLineDash([]);
-    // cờ giữa dây
-    const fx = W / 2 + off, fy = ropeY + 4, fh = G.h * 0.32;
-    g.strokeStyle = '#5b3a1a'; g.lineWidth = 4; g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx, fy + fh); g.stroke();
-    g.fillStyle = '#ff2d55'; g.beginPath(); g.moveTo(fx, fy + 4);
-    for (let k = 0; k <= 8; k++) g.lineTo(fx + k * fh * 0.08, fy + 4 + Math.sin(t * 7 + k * 0.8) * 3);
-    g.lineTo(fx + fh * 0.62, fy + fh * 0.4 + Math.sin(t * 7 + 7) * 3); g.lineTo(fx, fy + fh * 0.42); g.fill();
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(fx, fy, rw * 0.7, 0, 7); g.fill();
+    const hold = this.won === null;
+    if (!hold) this.rope(G, off);
+    // 2 đội (người xa giữa vẽ trước); đang kéo: dây đè lên người rồi vẽ lại nắm tay đè lên dây
+    const grips = [];
+    [0, 1].forEach(k => {
+      const mem = this.list.filter(p => p.team === k);
+      mem.map((p, i) => ({ p, i })).reverse().forEach(({ p, i }) => { const gr = this.person(p, k, i, G, off); if (gr) grips.push(gr); });
+    });
+    if (hold) {
+      this.rope(G, off);
+      grips.forEach(([n, x, y, h, o]) => { g.globalAlpha = o.a; this.pic(n, x, y, h, o); });
+      g.globalAlpha = 1;
+    }
+    this.flag(G, off);
     // 2 đội (người xa giữa vẽ trước)
     [0, 1].forEach(k => {
       const mem = this.list.filter(p => p.team === k);
@@ -713,10 +722,35 @@ export class TugWar extends Scene {
     });
     this.boards(G);
   }
+  rope(G, off) {
+    const g = this.g, { W, ropeY } = G, t = this.t;
+    const sag = Math.sin(t * 9) * (this.pull[0] + this.pull[1]) * 3 + (this.won === null ? 0 : G.h * 0.04), rw = clamp(G.h * 0.068, 8, 19);
+    const P = u => { const x0 = -30, x1 = W + 30, cx = W / 2 + off, cy = ropeY + 4 + sag; return [(1 - u) * (1 - u) * x0 + 2 * u * (1 - u) * cx + u * u * x1, (1 - u) * (1 - u) * ropeY + 2 * u * (1 - u) * cy + u * u * ropeY]; };
+    const path = () => { g.beginPath(); g.moveTo(-30, ropeY); g.quadraticCurveTo(W / 2 + off, ropeY + 4 + sag, W + 30, ropeY); };
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = rw + 2; g.save(); g.translate(0, rw * 0.45); path(); g.stroke(); g.restore();
+    g.strokeStyle = '#4a2c10'; g.lineWidth = rw + 4; path(); g.stroke();
+    g.strokeStyle = '#c99a5b'; g.lineWidth = rw; path(); g.stroke();
+    g.strokeStyle = 'rgba(255,236,190,.55)'; g.lineWidth = rw * 0.22; g.save(); g.translate(0, -rw * 0.22); path(); g.stroke(); g.restore();
+    // vân xoắn chéo
+    g.strokeStyle = '#8a5a2b'; g.lineWidth = Math.max(1.5, rw * 0.16); g.beginPath();
+    const step = rw * 0.75, n = Math.ceil((W + 60) / step), sh = ((off % step) + step) % step;
+    for (let k = -1; k <= n; k++) { const u = clamp((k * step + sh + 30) / (W + 60), 0, 1), [x, y] = P(u); g.moveTo(x - rw * 0.28, y + rw * 0.42); g.lineTo(x + rw * 0.28, y - rw * 0.42); }
+    g.stroke();
+  }
+  flag(G, off) {
+    const g = this.g, t = this.t, rw = clamp(G.h * 0.068, 8, 19), sag = this.won === null ? 0 : G.h * 0.04;
+    const fx = G.W / 2 + off, fy = G.ropeY + 4 + sag / 2, fh = G.h * 0.32;
+    g.strokeStyle = '#5b3a1a'; g.lineWidth = 4; g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx, fy + fh); g.stroke();
+    g.fillStyle = '#ff2d55'; g.beginPath(); g.moveTo(fx, fy + 4);
+    for (let k = 0; k <= 8; k++) g.lineTo(fx + k * fh * 0.08, fy + 4 + Math.sin(t * 7 + k * 0.8) * 3);
+    g.lineTo(fx + fh * 0.62, fy + fh * 0.4 + Math.sin(t * 7 + 7) * 3); g.lineTo(fx, fy + fh * 0.42); g.fill();
+    g.fillStyle = '#fff'; g.strokeStyle = '#4a2c10'; g.lineWidth = 2; g.beginPath(); g.arc(fx, fy, rw * 0.75, 0, 7); g.fill(); g.stroke();
+  }
   person(p, k, i, G, off) {
     const g = this.g, t = this.t, tm = this.teams[k], dir = k ? 1 : -1, name = tm.k + (i % 2);
     const win = this.won === k, lose = this.won === 1 - k, h = G.h;
-    let x = G.W / 2 + off + dir * (G.gap + i * G.sp);
+    let x = G.W / 2 + off + dir * (G.gap + i * G.sp), grip = null;
     g.globalAlpha = p.online === false ? 0.45 : 1;
     g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x + dir * h * 0.08, G.floor + 2, h * 0.3, h * 0.06, 0, 0, 7); g.fill();
     if (win) {
@@ -728,7 +762,9 @@ export class TugWar extends Scene {
       if (k2 < 1 && Math.random() < 0.3) this.parts.push({ x: sx, y: G.floor, vx: rnd(-60, 60), vy: rnd(-200, -80), g: 600, life: 0.6, age: 0, r: rnd(3, 6), c: '#6b4423', kind: '', spin: 0, grow: 0 });
     } else {
       const f = FIST[name] || [0.5, 0.5], jerk = this.pull[k] * h * 0.07, wob = Math.sin(t * 7 + i * 1.7) * h * 0.008;
-      const ok = this.pic(name, x + dir * jerk, G.ropeY + wob, h, { ax: f[0], ay: f[1], rot: dir * (0.04 * this.pull[k] + Math.sin(t * 5 + i) * 0.01) });
+      const o = { ax: f[0], ay: f[1], rot: dir * (0.04 * this.pull[k] + Math.sin(t * 5 + i) * 0.01) };
+      const ok = this.pic(name, x + dir * jerk, G.ropeY + wob, h, o);
+      if (ok && FISTS[name]) grip = [name, x + dir * jerk, G.ropeY + wob, h, { ...o, clip: FISTS[name], a: g.globalAlpha }];
       if (!ok) this.avatar(x + dir * h * 0.2, G.ropeY - h * 0.2, h * 0.18, p, tm.c);
       if (this.pull[k] > 0.4) this.emoji('💦', x + dir * h * 0.55, G.ropeY - h * 0.42, h * 0.14);
     }
@@ -736,6 +772,7 @@ export class TugWar extends Scene {
     const fs = clamp(h * 0.085, 12, 20), ly = G.floor + fs * 1.1;
     this.label(x + dir * h * 0.15, ly, `${p.avatar} ${p.name}`, { size: fs, maxW: Math.max(70, G.sp * 1.05), bg: tm.c, c: '#fff', border: '#fff' });
     g.globalAlpha = 1;
+    return grip;
   }
   boards(G) {
     const g = this.g, { W, H } = G, T = this.T || { s: [0, 0], n: [0, 0] };

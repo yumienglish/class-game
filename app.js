@@ -1,7 +1,7 @@
 import { connect } from './backend.js?v=2';
 import { sfx, music, musicSpeed, controls } from './sound.js?v=4';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, AwardShow, artUrl } from './scenes2d.js?v=2';
+import { BossFight, BombParty, TugWar, AwardShow, artUrl } from './scenes2d.js?v=3';
 
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
