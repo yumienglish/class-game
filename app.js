@@ -1,7 +1,7 @@
 import { connect } from './backend.js?v=2';
 import { sfx, music, musicSpeed, controls } from './sound.js?v=4';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, AwardShow, artUrl } from './scenes2d.js?v=4';
+import { BossFight, BombParty, TugWar, LavaTower, AwardShow, artUrl } from './scenes2d.js?v=5';
 
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -52,7 +52,7 @@ const medal = i => ['🥇', '🥈', '🥉'][i] || '#' + (i + 1);
 const joinUrl = pin => location.origin + location.pathname + '?pin=' + pin + (api.local ? '&demo' : '');
 const playersOf = g => Object.entries(g?.players || {})
   .filter(([, p]) => p && p.name)
-  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null, miss: p.miss || {}, redo: p.redo || null, team: p.team ?? null, booms: p.booms || 0, pass: p.pass || null }))
+  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null, miss: p.miss || {}, redo: p.redo || null, team: p.team ?? null, booms: p.booms || 0, pass: p.pass || null, gd: p.gd || null, skip: p.skip ?? null, draw: p.draw || null }))
   .sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
 
 // ---------- Bộ từ vựng có tranh ----------
@@ -63,7 +63,7 @@ const DECKS = {
 const QTYPES = { pic: '🖼️ Picture → word', vi: '💬 Vietnamese → word', def: '📖 Meaning → word', word2pic: '🔤 Word → picture',
   en2vi: '🇻🇳 Word → Vietnamese', spell: '🔠 Spell it', form: '🧩 Word form', col: '🔗 Collocation' };
 const WORD_TYPES = ['pic', 'vi', 'def', 'word2pic', 'en2vi', 'spell'];
-const MODES = { treasure: '🏴‍☠️ Treasure chests', race: '🚢 Ship race', survival: '⚡ Survival', boss: '🐙 Boss battle', bomb: '💣 Hot bomb', tug: '🪢 Tug of war' };
+const MODES = { treasure: '🏴‍☠️ Treasure chests', race: '🚢 Ship race', survival: '⚡ Survival', boss: '🐙 Boss battle', bomb: '💣 Hot bomb', tug: '🪢 Tug of war', draw: '🎨 Draw & guess', lava: '🌋 Floor is lava', board: '🎁 Mystery board' };
 const MODE_HINT = {
   treasure: 'Right answer → pick a chest: points, steal, swap…',
   race: 'Right answer → your ship sails 1 step + a message bottle. First to the treasure island wins!',
@@ -71,6 +71,9 @@ const MODE_HINT = {
   boss: 'The whole class vs 3 sea monsters! Right answer → hit the boss (3 in a row = CRIT ×2). Wrong → the boss heals. Beat all 3 before time is up!',
   bomb: 'A bomb with a secret timer. Got the bomb? Answer right to pass it to a friend! BOOM in your hands → −50. Everyone else: right = +10. (2+ players)',
   tug: '2 teams pull a rope. Right answer → your team pulls (3 in a row = +1). Pull the flag to your side to win! Click a name in the lobby to change team. (2+ players)',
+  draw: 'One student draws a word on their phone, everyone else types the word. Faster = more points. The artist gets points for every friend who guesses! (picture/word sets only, 2+ players)',
+  lava: 'The whole class builds ONE tower. Right answer = +1 block (3 in a row = +2). The lava rises faster and faster, and every wrong answer makes it jump! Keep the tower above the lava until time is up!',
+  board: 'Teams on ONE screen, no phones needed. A team picks a box and answers out loud; you click the answer they say. Right → the box opens: points, ×2, steal, swap, BOOM…',
 };
 const GOAL = 20, SV_TIME = 12000, SV_REVEAL = 4000, HEARTS = 3;
 // ---- 🐙 Boss: cả lớp đánh 3 boss; máu = tổng sát thương (score) − hồi máu (wrong × 5) ----
@@ -107,7 +110,47 @@ function teamPlan(ps) {
   }
   return { t, n };
 }
-const NEED2 = ['bomb', 'tug'], STRIP = ['boss', 'bomb', 'tug'];
+// ---- 🎨 Vẽ & đoán: máy cô ra lượt (round), em vẽ gửi nét lên players/<em>/draw, em khác tự chấm khi gõ đúng ----
+const DRAW_TIME = 60000, DRAW_REVEAL = 5000, DRAW_W = 1000, DRAW_H = 750;
+const DRAW_COLORS = ['#1f2937', '#e0364f', '#f5a031', '#f4c20d', '#2fb59c', '#3563e9', '#8b5cf6', '#8b5a2b', '#ffffff'], DRAW_SIZES = [6, 14, 30];
+const normWord = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
+// phần chính của từ (bỏ phần ngoặc: "balance (on)" → "balance"); gõ phần chính hoặc cả cụm đều đúng
+const mainWord = w => String(w).replace(/\s*\([^)]*\)\s*/g, ' ').trim() || String(w);
+const guessOk = (v, w) => { const g = normWord(v); return !!g && (g === normWord(mainWord(w)) || g === normWord(w)); };
+function drawPool(deck, game) {
+  const ws = deck.words.map((w, i) => ({ w, i })).filter(x => (game.cats || []).includes(x.w.c) && normWord(mainWord(x.w.w)).length >= 2);
+  if (game.review) { const ks = new Set(toArr(game.reviewAll)); const f = ws.filter(x => ks.has('w:' + fbKey(x.w.w))); if (f.length) return f; }
+  return ws;
+}
+// gợi ý: ô chữ trống; quá nửa giờ hiện chữ đầu; 3/4 giờ hiện nghĩa Việt
+function drawHint(word, R, now, full = false) {
+  const k = R.state === 'reveal' || full ? 1 : 1 - Math.max(0, R.endsAt - now) / DRAW_TIME, w = mainWord(word.w), extra = full ? '' : (String(word.w).match(/\([^)]*\)/g) || []).join(' ');
+  const n = normWord(w).length, first = k >= 0.5;
+  const pat = [...(full ? word.w : w)].map((c, i) => /[a-z]/i.test(c) ? `<i>${full || (first && i === 0) ? esc(c) : ''}</i>` : c === ' ' ? '<b class="sp"></b>' : `<b>${esc(c)}</b>`).join('');
+  return `<div class="dslots">${pat}${extra ? `<b class="dx">${esc(extra)}</b>` : ''}</div><div class="dsub">${n} letters${k >= 0.75 && !full ? ` · 💡 ${esc(word.vi)}` : ''}</div>`;
+}
+// bảng vẽ (toạ độ 1000×750): vẽ dần các đoạn nét (chunk) theo khoá push; khoá đổi khác (xoá / hoàn tác) → vẽ lại hết
+class DrawPad {
+  constructor(cv) { this.cv = cv; cv.width = DRAW_W; cv.height = DRAW_H; this.g = cv.getContext('2d'); this.keys = []; this.clear(); }
+  clear() { this.g.fillStyle = '#fff'; this.g.fillRect(0, 0, DRAW_W, DRAW_H); this.keys = []; }
+  line(c, w, p) {
+    const g = this.g; if (p.length < 2) return;
+    g.strokeStyle = DRAW_COLORS[c] || '#000'; g.lineWidth = DRAW_SIZES[w] || 10; g.lineCap = g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(p[0], p[1]); if (p.length === 2) g.lineTo(p[0] + 0.1, p[1]);
+    for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+    g.stroke();
+  }
+  show(obj) {
+    const ks = Object.keys(obj || {}).sort();
+    if (!(this.keys.length <= ks.length && this.keys.every((k, i) => ks[i] === k))) this.clear();
+    for (let i = this.keys.length; i < ks.length; i++) { const c = obj[ks[i]]; this.line(c.c, c.w, String(c.p || '').split(',').map(Number)); }
+    this.keys = ks;
+  }
+}
+// ---- 🌋 Dung nham: cả lớp xây 1 tháp (tổng điểm = số khối); dung nham do máy cô tính, dâng nhanh dần ----
+const LAVA_HEAD = 8, LAVA_R0 = 2, LAVA_R1 = 5, LAVA_WRONG = 0.5; // khối / em / phút: đầu giờ → cuối giờ; mỗi câu sai +0.5
+const lavaInfo = (game, list) => ({ tower: list.reduce((s, p) => s + p.score, 0), lava: game?.lava ? game.lava.h : -LAVA_HEAD });
+const NEED2 = ['bomb', 'tug', 'draw'], STRIP = ['boss', 'bomb', 'tug', 'lava'];
 const deckCache = {};
 function loadDeck(id) {
   if (!DECKS[id]) return Promise.reject(new Error('Word set not found: ' + id));
@@ -263,7 +306,7 @@ function renderRace(el, list, me, track = false) {
   el._scene.update(list, me);
 }
 const heartsHtml = n => '❤️'.repeat(Math.max(0, n)) + '🖤'.repeat(Math.max(0, HEARTS - n));
-const THEMES = { race: 'seamode', boss: 'bossmode', bomb: 'bombmode', tug: 'tugmode' };
+const THEMES = { race: 'seamode', boss: 'bossmode', bomb: 'bombmode', tug: 'tugmode', draw: 'drawmode', lava: 'lavamode', board: 'boardmode' };
 function setTheme(md) { [...Object.values(THEMES), 'ghostmode'].forEach(c => document.body.classList.remove(c)); if (THEMES[md]) document.body.classList.add(THEMES[md]); }
 const replay = (el, c) => { if (!el) return; el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
 const byJoin = list => [...list].sort((a, b) => a.joinedAt - b.joinedAt || (a.id < b.id ? -1 : 1));
@@ -280,6 +323,7 @@ function renderBoss(el, game, list) {
 }
 function renderBomb(el, game, list) { sceneOf(el, BombParty)?.update(list, game.bomb, game.result); }
 function renderTug(el, game, list) { sceneOf(el, TugWar)?.update(list, tugInfo(game, list), game.result); }
+function renderLava(el, game, list) { sceneOf(el, LavaTower)?.update(list, lavaInfo(game, list), game.result); }
 
 function resultBanner(game, me) {
   const r = game.result, md = game.mode;
@@ -290,6 +334,8 @@ function resultBanner(game, me) {
     if (w && alive.length === 1) return `<div class="banner win">👑 ${w.avatar} ${esc(w.name)} is the last one standing! +${BOMB_WIN}${me === w.id ? ' 🎉' : ''}</div>`;
     return alive.length ? `<div class="banner">⏰ Time’s up! Survivors +${BOMB_SURVIVE}: ${alive.map(p => p.avatar + ' ' + esc(p.name)).join(', ')}</div>` : '<div class="banner lose">💥 Nobody survived!</div>';
   }
+  if (md === 'lava' && r) return r.win ? `<div class="banner win">🏆 The tower survived! The class built <b>${r.h}</b> blocks 🧱${r.h ? '' : ''}</div>`
+    : `<div class="banner lose">🌋 The lava got the tower at <b>${r.h}</b> blocks… Try again!</div>`;
   if (md === 'tug' && r) {
     if (!(r.team === 0 || r.team === 1)) return '<div class="banner">🤝 It’s a draw!</div>';
     const t = TEAMS[r.team], mine = me ? game.players?.[me]?.team : null;
@@ -297,7 +343,7 @@ function resultBanner(game, me) {
   }
   return '';
 }
-const SCORE_LBL = { boss: '⚔️ Damage', tug: '💪 Pulls', race: '🚢 Steps' };
+const SCORE_LBL = { boss: '⚔️ Damage', tug: '💪 Pulls', race: '🚢 Steps', lava: '🧱 Blocks' };
 const nameTag = (game, p) => (game.mode === 'tug' && TEAMS[p.team] ? TEAMS[p.team].e + ' ' : '') + `${p.avatar} ${esc(p.name)}` + (game.mode === 'bomb' && p.booms ? ` <small>💥×${p.booms}</small>` : '');
 
 // ---------- 🏅 Meme cho từng em ở màn kết quả (hình ChatGPT art/meme-*.webp) ----------
@@ -345,7 +391,8 @@ function hostSetup() {
   let deckCats = LS.get('deckCats', null);
   const qMode = new URLSearchParams(location.search).get('mode');
   let mode = MODES[qMode] ? qMode : MODES[LS.get('mode', 'treasure')] ? LS.get('mode', 'treasure') : 'treasure';
-  let deck = null;
+  let deck = null, bTeams = LS.get('bTeams', 2), bBoxes = LS.get('bBoxes', 16);
+  SS.del('board');
   music(null); controls(true);
   $app.innerHTML = `
     <div class="card">
@@ -369,7 +416,13 @@ function hostSetup() {
         <div class="chips" id="dCats"></div>
         <div id="dInfo" class="info"></div>
       </div>
-      <div class="lbl">⏱️ Game time</div>
+      <div id="boardOpts" hidden>
+        <div class="lbl">👥 Teams</div>
+        <div class="chips" id="bTeams">${[2, 3, 4].map(n => `<button data-n="${n}" class="chip">${BTEAMS.slice(0, n).map(t => t.e).join('')} ${n} teams</button>`).join('')}</div>
+        <div class="lbl">🎁 Boxes</div>
+        <div class="chips" id="bBoxes">${[12, 16, 20, 24].map(n => `<button data-n="${n}" class="chip">${n} boxes</button>`).join('')}</div>
+      </div>
+      <div class="lbl" id="minsLbl">⏱️ Game time</div>
       <div class="chips" id="mins">${[3, 5, 7, 10, 15].map(m => `<button data-m="${m}" class="chip">${m} min</button>`).join('')}</div>
       <button id="create" class="big">🚀 Create game</button>
     </div>`;
@@ -393,7 +446,15 @@ function hostSetup() {
     mode = m; LS.set('mode', m);
     $('#modes').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
     $('#modeHint').textContent = MODE_HINT[m];
+    $('#boardOpts').hidden = m !== 'board'; $('#mins').hidden = $('#minsLbl').hidden = m === 'board';
   };
+  const setB = () => {
+    $('#bTeams').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', +b.dataset.n === bTeams));
+    $('#bBoxes').querySelectorAll('.chip').forEach(b => b.classList.toggle('on', +b.dataset.n === bBoxes));
+  };
+  setB();
+  $('#bTeams').onclick = e => { const b = e.target.closest('[data-n]'); if (b) { bTeams = +b.dataset.n; LS.set('bTeams', bTeams); setB(); } };
+  $('#bBoxes').onclick = e => { const b = e.target.closest('[data-n]'); if (b) { bBoxes = +b.dataset.n; LS.set('bBoxes', bBoxes); setB(); } };
   const load = async () => {
     const isDeck = sel.value.startsWith('deck:');
     $('#pasteBox').hidden = isDeck; $('#deckBox').hidden = !isDeck;
@@ -464,6 +525,8 @@ function hostSetup() {
       room = { title: title.value.trim() || 'Treasure Quiz', questions: qs, qcount: qs.length };
     }
     room.mode = mode;
+    if (mode === 'draw' && !room.deck) return toast('🎨 Draw & guess needs a word set (🖼️ Picture word sets)');
+    if (mode === 'board') return boardGame({ ...room, nTeams: bTeams, nBoxes: bBoxes });
     const btn = $('#create'); btn.disabled = true;
     try {
       let pin;
@@ -477,6 +540,129 @@ function hostSetup() {
   };
 }
 
+// =================== 🎁 BẢNG Ô BÍ ẨN: chơi theo đội trên 1 màn chiếu, không cần điện thoại (lưu trong sessionStorage) ===================
+const BTEAMS = [{ name: 'Red Foxes', e: '🦊', c: '#e0364f' }, { name: 'Blue Sharks', e: '🦈', c: '#3563e9' }, { name: 'Green Frogs', e: '🐸', c: '#16a34a' }, { name: 'Yellow Bees', e: '🐝', c: '#d99a00' }];
+const BOX_PRIZES = [
+  { t: 'add', n: 10, w: 22, img: 'mys-coins', label: '+10' },
+  { t: 'add', n: 20, w: 18, img: 'mys-coins', label: '+20' },
+  { t: 'add', n: 30, w: 12, img: 'mys-bag', label: '+30' },
+  { t: 'add', n: 50, w: 5, img: 'mys-gem', label: '+50' },
+  { t: 'mul', n: 2, w: 7, img: 'mys-x2', label: 'Double your points!' },
+  { t: 'steal', n: 20, w: 11, img: 'mys-thief', label: 'Steal 20 points!' },
+  { t: 'swap', w: 5, img: 'mys-swap', label: 'Swap points!' },
+  { t: 'bomb', n: 20, w: 10, img: 'mys-bomb', label: 'BOOM! −20' },
+  { t: 'give', n: 10, w: 5, img: 'mys-give', label: 'Give 10 to a team' },
+];
+const rollBox = () => { let r = Math.random() * BOX_PRIZES.reduce((s, p) => s + p.w, 0); for (let i = 0; i < BOX_PRIZES.length; i++) if ((r -= BOX_PRIZES[i].w) < 0) return i; return 0; };
+function boardGame(room) {
+  stopAll();
+  let B = room.tiles ? room : {
+    ...room, turn: 0, qi: 0, order: null,
+    teams: BTEAMS.slice(0, room.nTeams || 2).map(t => ({ ...t, score: 0 })),
+    tiles: Array.from({ length: room.nBoxes || 16 }, () => ({ p: rollBox(), st: 0 })), // st: 0 đóng, 1 mở (đúng), 2 hỏng (sai)
+  };
+  const save = () => SS.set('board', B);
+  save();
+  let deck = null, Q = null, busy = false;
+  music('game'); controls(true);
+  const cols = { 12: 6, 16: 8, 20: 10, 24: 8 }[B.tiles.length] || 8;
+  $app.innerHTML = `
+    <div class="bwrap">
+      <div class="btop"><div class="htitle">🎁 ${esc(B.title)}</div><button id="bend" class="ghost small">🏁 Finish</button></div>
+      <div id="bteams" class="bteams"></div>
+      <div id="bgrid" class="bgrid" style="--cols:${cols}"></div>
+      <div id="bmodal" class="bmodal" hidden></div>
+    </div>`;
+  setTheme('board');
+  const pool = () => game0.deck ? deckPool(deck, B.cats || [], B.types || []) : textPool(B.questions);
+  const game0 = B;
+  const nextQ = () => {
+    const P = pool();
+    if (!B.order || B.qi >= B.order.length) { B.order = shuffle(P.map((_, i) => i)); B.qi = 0; }
+    const e = P[B.order[B.qi++]];
+    const q = B.deck ? makeDeckQ(deck, e, B.types || [], B.cats || [], true) : textQuestion(e.item);
+    return q;
+  };
+  const teamsHtml = () => B.teams.map((t, i) => `<div class="bteam ${i === B.turn ? 'turn' : ''}" style="--tc:${t.c}"><span class="be">${t.e}</span><span class="bn">${esc(t.name)}</span><b class="bs" data-k="${i}">${t.score}</b>${i === B.turn ? '<i class="bturn">🎯 Your turn!</i>' : ''}</div>`).join('');
+  const draw = () => {
+    $('#bteams').innerHTML = teamsHtml();
+    $('#bgrid').innerHTML = B.tiles.map((t, i) => `<button class="btile st${t.st}" data-i="${i}" ${t.st ? 'disabled' : ''}>
+      ${t.st === 1 ? `<img src="${artUrl(BOX_PRIZES[t.p].img)}" alt=""><small>${esc(BOX_PRIZES[t.p].label)}</small>` : t.st === 2 ? '<span class="bx">✗</span>' : `<img src="${artUrl('mys-box' + (i % 3))}" alt=""><span class="bnum">${i + 1}</span>`}</button>`).join('');
+    if (B.tiles.every(t => t.st)) setTimeout(finish, 900);
+  };
+  const bump = k => { const el = $(`#bteams [data-k="${k}"]`); if (el) replay(el, 'bump'); };
+  const modal = html => { const m = $('#bmodal'); m.hidden = !html; m.innerHTML = html || ''; };
+  const open = i => {
+    if (busy) return;
+    const tile = B.tiles[i], T = B.teams[B.turn];
+    Q = nextQ(); save(); sfx('pop');
+    modal(`<div class="bq" style="--tc:${T.c}">
+      <div class="bqhead"><span>${T.e} ${esc(T.name)}</span><span>🎁 Box ${i + 1}</span><button class="bx2" id="bclose" title="Close (no answer)">✕</button></div>
+      <div class="qcard">${Q.prompt}</div>
+      <div class="answers ${Q.pics ? 'pics' : ''}">${Q.opts.map((o, k) => `<button class="ans ${Q.pics ? 'pic' : ''}" data-k="${k}" style="--c:${COLORS[k]}">${Q.pics ? '' : `<span class="shape">${SHAPES[k]}</span>`}<span>${o.html}</span></button>`).join('')}</div>
+      <div id="bres" class="bres"></div></div>`);
+    $('#bclose').onclick = () => { modal(null); };
+    $('#bmodal').querySelectorAll('.ans').forEach(b => b.onclick = () => {
+      if (busy || $('#bmodal').querySelector('.ans.right')) return;
+      const k = +b.dataset.k, ok = Q.opts[k].ok;
+      $('#bmodal').querySelectorAll('.ans').forEach((x, j) => x.classList.add(Q.opts[j].ok ? 'right' : j === k ? 'wrong' : 'dim'));
+      $('#bclose').hidden = true;
+      if (!ok) {
+        sfx('wrong'); tile.st = 2; save();
+        $('#bres').innerHTML = `<div class="msg bad">❌ The answer is: ${Q.answer}</div><button class="big" id="bnext">Next team ▶</button>`;
+        return $('#bnext').onclick = endTurn;
+      }
+      sfx('correct'); busy = true;
+      setTimeout(() => reveal(tile), 700);
+    });
+  };
+  const reveal = tile => {
+    const pr = BOX_PRIZES[tile.p], me = B.turn, T = B.teams[me], others = B.teams.map((t, k) => ({ t, k })).filter(x => x.k !== me);
+    tile.st = 1; document.querySelector('.bq')?.classList.add('rev');
+    $('#bres').innerHTML = `<div class="bprize"><img class="bopen" src="${artUrl('mys-open')}" alt=""><img class="bpimg" src="${artUrl(pr.img)}" alt=""><b>${esc(pr.label)}</b></div><div id="bact"></div>`;
+    sfx('open');
+    const done = line => { busy = false; save(); $('#bteams').innerHTML = teamsHtml(); $('#bact').innerHTML = `<div class="msg">${line}</div><button class="big" id="bnext">Next team ▶</button>`; $('#bnext').onclick = endTurn; };
+    setTimeout(() => {
+      if (pr.t === 'add') { T.score += pr.n; sfx(pr.n >= 50 ? 'jackpot' : 'coins'); done(`${T.e} +${pr.n} points!`); return bump(me); }
+      if (pr.t === 'mul') { const d = T.score; T.score *= 2; sfx('magic'); done(d ? `✨ ${T.e} ${d} → ${T.score}!` : '✨ Double of 0 is… 0 😅'); return bump(me); }
+      if (pr.t === 'bomb') { const d = Math.min(T.score, pr.n); T.score -= d; sfx('boom'); replay(document.body, 'boomshake'); done(d ? `💥 ${T.e} −${d} points…` : '💥 BOOM! …but you had 0 points 😆'); return bump(me); }
+      const ask = pr.t === 'steal' ? '🦝 Steal 20 points from…' : pr.t === 'swap' ? '🔄 Swap points with…' : '🎁 Give 10 points to…';
+      $('#bact').innerHTML = `<div class="msg">${ask}</div><div class="targets">${others.map(({ t, k }) => `<button class="target" data-k="${k}" style="--tc:${t.c}"><span>${t.e}</span>${esc(t.name)}<b>${t.score}</b></button>`).join('')}</div>
+        ${pr.t === 'swap' ? '<button class="ghost small" id="bkeep">⏭️ Keep our points</button>' : ''}`;
+      sfx(pr.t === 'steal' ? 'steal' : 'swap');
+      const kp = $('#bkeep'); if (kp) kp.onclick = () => done('⏭️ Kept your points!');
+      $('#bact').querySelectorAll('.target').forEach(b => b.onclick = () => {
+        const k = +b.dataset.k, O = B.teams[k];
+        if (pr.t === 'steal') { const d = Math.min(O.score, pr.n); O.score -= d; T.score += d; sfx('coins'); done(d ? `🦝 ${T.e} took ${d} from ${O.e}!` : `🦝 ${O.e} has 0 points 😆`); }
+        else if (pr.t === 'swap') { [T.score, O.score] = [O.score, T.score]; sfx('swap'); done(`🔄 ${T.e} ${T.score} ⇄ ${O.e} ${O.score}`); }
+        else { const d = Math.min(T.score, pr.n); T.score -= d; O.score += d; sfx('pop'); done(d ? `🎁 ${T.e} gave ${d} to ${O.e} 💝` : `🎁 ${T.e} has nothing to give 😅`); }
+        bump(me); bump(k);
+      });
+    }, 650);
+  };
+  const endTurn = () => { modal(null); busy = false; B.turn = (B.turn + 1) % B.teams.length; save(); sfx('click'); draw(); };
+  const finish = () => {
+    if (!$('#bgrid')) return;
+    SS.del('board'); music(null); sfx('win'); setTheme(null);
+    const list = [...B.teams].map((t, i) => ({ id: 't' + i, name: t.name, avatar: t.e, score: t.score })).sort((a, b) => b.score - a.score);
+    const top = list.filter(t => t.score === list[0].score);
+    $app.innerHTML = `<div class="card center">
+      <h1>🏆 Results</h1>
+      <div class="banner win">${top.length > 1 ? '🤝 Draw: ' + top.map(t => t.avatar + ' ' + esc(t.name)).join(' & ') : `👑 ${list[0].avatar} ${esc(list[0].name)} win!`}</div>
+      <div id="awards" class="scene awscene"></div>
+      <table class="res"><tr><th>#</th><th>Team</th><th>Points</th></tr>${list.map((t, i) => `<tr><td>${medal(i)}</td><td>${t.avatar} ${esc(t.name)}</td><td><b>${t.score}</b></td></tr>`).join('')}</table>
+      <button id="again" class="big">🔁 Play again (new boxes)</button>
+      <button id="newroom" class="ghost">🆕 New game</button></div>`;
+    sceneOf($('#awards'), AwardShow, { reserve: 360, minH: 300, maxH: 470 })?.update(list);
+    $('#again').onclick = () => boardGame({ ...room, title: B.title, deck: B.deck, types: B.types, cats: B.cats, questions: B.questions, nTeams: B.teams.length, nBoxes: B.tiles.length, tiles: null });
+    $('#newroom').onclick = hostSetup;
+  };
+  $('#bgrid').onclick = e => { const b = e.target.closest('.btile'); if (b && !b.disabled) open(+b.dataset.i); };
+  $('#bend').onclick = () => { if (confirm('Finish the game now?')) finish(); };
+  if (B.deck) loadDeck(B.deck).then(d => { deck = d; draw(); }).catch(e => toast('❌ ' + esc(e.message)));
+  else draw();
+}
+
 function hostGame(pin) {
   stopAll();
   SS.set('hostPin', pin);
@@ -484,6 +670,7 @@ function hostGame(pin) {
   let game = null, view = null, ending = false, lastEv = null, lastSec = null, evReady = false;
   let deckH = null, svBusy = false, svShown = '', reviewSig = null;
   let bossBusy = false, bombBusy = false, teamBusy = false, lastFuse = null;
+  let drBusy = false, drShown = '', drPad = null, drUsed = new Set(), lavaH = null, lavaW = 0, lavaT = 0, lavaSaved = 0;
   const seenChips = new Set();
   const modeOf = () => game?.mode || 'treasure';
   controls(true);
@@ -605,8 +792,86 @@ function hostGame(pin) {
     } else if (B.state === 'boom' && now >= B.boomUntil) job = () => api.update(P, { bomb: { n: B.n + 1, holder: pick(B.victim), from: null, state: 'live', explodeAt: now + fuse() } });
     if (job) { bombBusy = true; Promise.resolve(job()).catch(e => console.error(e)).finally(() => { bombBusy = false; }); }
   }
+  // ----- 🎨 Vẽ & đoán: lần lượt từng em vẽ (theo thứ tự vào phòng), máy cô chọn từ + chấm cuối lượt -----
+  function drPick() {
+    const pool = drawPool(deckH, game);
+    let free = pool.filter(x => !drUsed.has(x.i));
+    if (!free.length) { drUsed.clear(); free = pool; }
+    const x = free[Math.floor(Math.random() * free.length)]; drUsed.add(x.i); return x.i;
+  }
+  async function drNewRound(n, prev) {
+    if (!deckH) return;
+    const all = byJoin(playersOf(game)), on = all.filter(p => p.online);
+    if (!on.length) return;
+    const k = all.findIndex(p => p.id === prev);
+    const drawer = [...all.slice(k + 1), ...all.slice(0, k + 1)].find(p => p.online) || on[0];
+    const u = { round: { n, drawer: drawer.id, wi: drPick(), startAt: api.now(), endsAt: api.now() + DRAW_TIME, state: 'draw' } };
+    u[`players/${drawer.id}/draw`] = null; if (prev && prev !== drawer.id) u[`players/${prev}/draw`] = null;
+    await api.update(P, u);
+  }
+  async function drResolve(why) {
+    const R = game.round, list = playersOf(game), w = deckH.words[R.wi], key = 'w:' + fbKey(w.w);
+    const got = list.filter(p => p.id !== R.drawer && p.gd && p.gd.n === R.n), miss = list.filter(p => p.id !== R.drawer && p.online && !(p.gd && p.gd.n === R.n));
+    const d = list.find(p => p.id === R.drawer), bonus = Math.min(5, got.length) * 8, u = {};
+    miss.forEach(p => { u[`players/${p.id}/wrong`] = p.wrong + 1; u[`players/${p.id}/miss/${key}`] = (p.miss[key] || 0) + 1; });
+    if (d && bonus) u[`players/${d.id}/score`] = d.score + bonus;
+    Object.assign(u, { 'round/state': 'reveal', 'round/revealUntil': api.now() + DRAW_REVEAL, 'round/got': got.length, 'round/of': got.length + miss.length, 'round/bonus': bonus, 'round/why': why || null });
+    await api.update(P, u);
+  }
+  function drTick() {
+    if (drBusy || modeOf() !== 'draw' || !deckH) return;
+    const R = game.round, now = api.now(), list = playersOf(game);
+    let job = null;
+    if (!R) job = () => drNewRound(1, null);
+    else if (R.state === 'draw') {
+      const d = list.find(p => p.id === R.drawer), guessers = list.filter(p => p.id !== R.drawer && p.online);
+      if (!d || !d.online) job = () => drResolve('left');
+      else if (d.skip === R.n && !R.skipped) job = () => api.update(P, { 'round/wi': drPick(), 'round/skipped': true, 'round/startAt': now, 'round/endsAt': now + DRAW_TIME, [`players/${d.id}/draw`]: null });
+      else if (now >= R.endsAt || (guessers.length && guessers.every(p => p.gd && p.gd.n === R.n))) job = () => drResolve();
+    } else if (R.state === 'reveal' && now >= R.revealUntil) job = () => drNewRound(R.n + 1, R.drawer);
+    if (job) { drBusy = true; Promise.resolve(job()).catch(e => console.error(e)).finally(() => { drBusy = false; }); }
+  }
+  function drShow(list) {
+    const R = game.round, w = R && deckH?.words[R.wi], now = api.now();
+    const cv = $('#dcv'); if (!cv) return;
+    if (!drPad || drPad.cv !== cv) drPad = new DrawPad(cv);
+    const d = R && list.find(p => p.id === R.drawer);
+    drPad.show(R ? Object.fromEntries(Object.entries(d?.draw || {}).filter(([, c]) => c && c.n === R.n)) : null);
+    const key = R ? R.n + R.state + R.wi : '';
+    if (key !== drShown) {
+      drShown = key;
+      if (R?.state === 'draw') sfx('pop');
+      if (R?.state === 'reveal') sfx(R.got ? 'correct' : 'empty');
+      $('#dreveal').hidden = !(R?.state === 'reveal');
+      if (R?.state === 'reveal' && w) $('#dreveal').innerHTML = `${w.img ? imgTag(w.img, 'dimg') : ''}<div class="dword2">${esc(w.w)}</div><div class="dvi">${esc(w.vi)}</div>
+        <div class="dgot">${R.why === 'left' ? '🎨 The artist left…' : R.got ? `✅ ${R.got}/${R.of} guessed it! · 🎨 ${d ? esc(d.name) : ''} +${R.bonus}` : '😅 Nobody guessed it!'}</div>`;
+    }
+    const left = R?.state === 'draw' ? Math.max(0, R.endsAt - now) : 0;
+    $('#dhead').innerHTML = !R ? '🎨 Get ready…' : `<span>🎨 ${d ? d.avatar + ' <b>' + esc(d.name) + '</b>' : '…'} is drawing</span><span class="dtime ${left < 10000 && left ? 'hurry' : ''}">${R.state === 'draw' ? '⏱️ ' + Math.ceil(left / 1000) : '⭐'}</span>`;
+    if (w) $('#dhint').innerHTML = drawHint(w, R, now, R.state === 'reveal');
+    $('#dpl').innerHTML = list.map(p => `<div class="dp ${R && p.id === R.drawer ? 'art' : ''} ${R && p.gd && p.gd.n === R.n ? 'got' : ''} ${p.online ? '' : 'off'}"><span>${p.avatar}</span><b>${esc(p.name)}</b><i>${R && p.id === R.drawer ? '🎨' : R && p.gd && p.gd.n === R.n ? '✅' : ''}</i><em>${p.score}</em></div>`).join('');
+  }
+  // ----- 🌋 Dung nham: máy cô tính mực dung nham (dâng nhanh dần theo số em + câu sai), lưu mỗi giây -----
+  function lavaTick() {
+    if (ending || game.result) return;
+    const now = api.now(), list = playersOf(game);
+    if (lavaH === null) { lavaH = game.lava ? game.lava.h : -LAVA_HEAD; lavaW = game.lava ? game.lava.w || 0 : list.reduce((s, p) => s + p.wrong, 0); lavaT = now; }
+    const dt = Math.min(2000, now - lavaT); lavaT = now;
+    const n = Math.max(1, list.filter(p => p.online).length), frac = Math.min(1, (now - (game.startedAt || now)) / (game.duration * 1000));
+    lavaH += (dt / 60000) * n * (LAVA_R0 + (LAVA_R1 - LAVA_R0) * frac);
+    const W = list.reduce((s, p) => s + p.wrong, 0); if (W > lavaW) { lavaH += (W - lavaW) * LAVA_WRONG; lavaW = W; }
+    const tower = list.reduce((s, p) => s + p.score, 0);
+    if (lavaH >= tower && now - (game.startedAt || now) > 4000) {
+      ending = true; sfx('boom');
+      api.update(P, { lava: { h: Math.round(lavaH * 10) / 10, w: lavaW }, result: { kind: 'lava', win: false, h: tower } });
+      api.push(`${P}/events`, { t: now, text: `🌋 The lava reached the top at ${tower} blocks!`, kind: 'win' });
+      return setTimeout(() => api.update(P, { status: 'ended' }), 4000);
+    }
+    if (now - lavaSaved >= 1000) { lavaSaved = now; api.update(P, { lava: { h: Math.round(lavaH * 10) / 10, w: lavaW } }); }
+  }
   function resultOf() {
     const md = modeOf(), list = playersOf(game);
+    if (md === 'lava') { const L = lavaInfo(game, list); return { kind: 'lava', win: L.tower > L.lava, h: L.tower }; }
     if (md === 'boss') { const bi = bossInfo(game, list); return bi && { kind: 'boss', win: bi.done, lvl: Math.min(bi.lvl, bi.n), n: bi.n, left: bi.hp }; }
     if (md === 'tug') { const T = tugInfo(game, list); return { kind: 'tug', team: T.rope > 0 ? 0 : T.rope < 0 ? 1 : -1 }; }
     if (md === 'bomb') { const a = list.filter(isAlive); return { kind: 'bomb', win: a.length === 1 ? a[0].id : null, alive: a.map(p => p.id), bonus: BOMB_SURVIVE }; }
@@ -631,6 +896,8 @@ function hostGame(pin) {
       if (l > 0 && l < 5000 && f !== lastFuse) { lastFuse = f; sfx('tick'); }
     }
     if (modeOf() === 'boss') bossTick();
+    if (modeOf() === 'draw') { drTick(); drShow(playersOf(game)); }
+    if (modeOf() === 'lava') lavaTick();
     if (modeOf() === 'survival' && game.round) {
       const r = $('#svtime');
       if (r) { const l = game.round.state === 'q' ? game.round.endsAt - api.now() : 0; r.textContent = game.round.state === 'q' ? Math.max(0, Math.ceil(l / 1000)) : ''; r.classList.toggle('hurry', l < 4000); }
@@ -667,8 +934,9 @@ function hostGame(pin) {
         if (!ps.length) return toast('No players yet');
         if (NEED2.includes(md) && ps.length < 2) return toast(`${MODES[md]} needs at least 2 players`);
         if (game.deck && !deckH) return toast('Loading questions… try again');
-        const u = { status: 'playing', endsAt: api.now() + game.duration * 1000, startedAt: api.now(), round: null, boss: null, bomb: null, result: null, tugWin: null };
-        ps.forEach(p => { u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; });
+        const u = { status: 'playing', endsAt: api.now() + game.duration * 1000, startedAt: api.now(), round: null, boss: null, bomb: null, result: null, tugWin: null, lava: null };
+        ps.forEach(p => { u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null; });
+        lavaH = null; drUsed = new Set();
         if (md === 'boss') {
           const tot = ps.length * (game.duration / 60) * BOSS_RATE;
           u.boss = { lvl: 0, base: 0, hps: [0.25, 0.33, 0.42].map(f => Math.max(50, Math.round((tot * f) / 10) * 10)) };
@@ -694,9 +962,9 @@ function hostGame(pin) {
       };
     } else if (view === 'playing') {
       lastEv = null; lastSec = null; evReady = false;
-      music(['boss', 'bomb', 'tug'].includes(modeOf()) ? modeOf() : 'game');
+      music(['boss', 'bomb', 'tug', 'lava', 'draw'].includes(modeOf()) ? modeOf() : 'game');
       if (from === 'lobby') sfx('start');
-      svShown = '';
+      svShown = ''; drShown = ''; drPad = null;
       const md = modeOf();
       setTheme(md);
       $app.innerHTML = `
@@ -707,6 +975,8 @@ function hostGame(pin) {
             : md === 'boss' ? '<div id="boss" class="scene"></div><div class="sub">Right answer = hit the boss ⚔️ · 3 in a row = CRIT · Wrong = the boss heals 💚</div>'
             : md === 'bomb' ? '<div id="bomb" class="scene"></div><div class="sub">Got the 💣? Answer right to pass it! Nobody knows when it goes BOOM…</div>'
             : md === 'tug' ? '<div id="tug" class="scene"></div><div class="sub">Pull the 🚩 past your team’s line to win!</div>'
+            : md === 'lava' ? '<div id="lava" class="scene"></div><div class="sub">Right answer = +1 🧱 · 3 in a row = +2 · Wrong = the lava jumps 🌋</div>'
+            : md === 'draw' ? `<div class="drawhost"><div class="dmain"><div id="dhead" class="dhead"></div><div id="dhint" class="dhint"></div><div class="easel"><canvas id="dcv"></canvas><div id="dreveal" class="dreveal" hidden></div></div></div><div id="dpl" class="dpl"></div></div>`
             : '<div id="board" class="board"></div>'}
           <div id="feed" class="feed"></div>
           <div class="row"><button id="plus" class="ghost">➕ 1 min</button><button id="stop" class="ghost">⏹ End now</button></div>
@@ -729,7 +999,7 @@ function hostGame(pin) {
           </table>
           <div id="review" class="review"></div>
           <div class="lbl">🎮 Next round mode</div>
-          <div class="chips" id="nextMode">${Object.entries(MODES).map(([k, v]) => `<button data-mode="${k}" class="chip ${k === modeOf() ? 'on' : ''}">${v}</button>`).join('')}</div>
+          <div class="chips" id="nextMode">${Object.entries(MODES).filter(([k]) => k !== 'board' && (k !== 'draw' || game.deck)).map(([k, v]) => `<button data-mode="${k}" class="chip ${k === modeOf() ? 'on' : ''}">${v}</button>`).join('')}</div>
           <button id="redo" class="big" hidden>📝 Play again: ONLY missed words</button>
           <button id="again" class="big ghost2">🔁 Play again: all words</button>
           <button id="newroom" class="ghost">🆕 New game</button>
@@ -743,9 +1013,9 @@ function hostGame(pin) {
       };
       const restart = review => {
         const ps = playersOf(game), all = classMiss(ps).map(([k]) => k);
-        const u = { status: 'lobby', endsAt: null, startedAt: null, events: null, round: null, mode: nextMode, review: review || null, reviewAll: review ? all : null, boss: null, bomb: null, result: null, tugWin: null };
+        const u = { status: 'lobby', endsAt: null, startedAt: null, events: null, round: null, mode: nextMode, review: review || null, reviewAll: review ? all : null, boss: null, bomb: null, result: null, tugWin: null, lava: null };
         ps.forEach(p => {
-          u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null;
+          u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null;
           u[`players/${p.id}/score`] = 0; u[`players/${p.id}/right`] = 0; u[`players/${p.id}/wrong`] = 0; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null;
           u[`players/${p.id}/redo`] = review && missKeys(p).length ? missKeys(p) : null; u[`players/${p.id}/miss`] = null;
         });
@@ -820,6 +1090,8 @@ function hostGame(pin) {
       } else if (md === 'boss') {
         renderBoss($('#boss'), game, list);
       } else if (md === 'bomb') renderBomb($('#bomb'), game, list);
+      else if (md === 'lava') renderLava($('#lava'), game, list);
+      else if (md === 'draw') drShow(list);
       else if (md === 'tug') {
         renderTug($('#tug'), game, list);
         const T = tugInfo(game, list);
@@ -836,7 +1108,7 @@ function hostGame(pin) {
       if (top !== lastEv) {
         $('#feed').innerHTML = evs.map(([k, e], i) => `<div class="ev ${i === 0 && k !== lastEv ? 'new' : ''}">${esc(e.text)}</div>`).join('');
         const kind = evs[0]?.[1].kind;
-        if (evReady && evs[0] && !['boom', 'pass', 'boss', 'win'].includes(kind)) sfx({ steal: 'steal', swap: 'swap', big: 'coins', mul: 'magic', lose: 'lose' }[kind] || 'pop');
+        if (evReady && evs[0] && !['boom', 'pass', 'boss', 'win'].includes(kind)) sfx({ steal: 'steal', swap: 'swap', big: 'coins', mul: 'magic', lose: 'lose', got: 'coin', guess: 'click' }[kind] || 'pop');
         lastEv = top;
       }
       evReady = true;
@@ -897,6 +1169,7 @@ function playerGame(pin) {
   unsubs.push(api.presence(`${MY}/online`));
   let game = null, view = null, seenEv = null, order = [], qi = 0, phase = null, deck = null, preloaded = null;
   let svKey = '', streak = 0, stripKey = '', bossLvlSeen = null;
+  let drKey = '', dState = null, vPad = null, lastGuessFeed = 0, lastPts = 0;
   const seenChips = new Set();
   const modeOf = () => game?.mode || 'treasure';
   // tải trước toàn bộ tranh ngay khi vào phòng để lúc chơi hiện tức thì
@@ -929,7 +1202,15 @@ function playerGame(pin) {
     if (t && modeOf() === 'survival' && game.round) {
       const l = game.round.state === 'q' ? game.round.endsAt - api.now() : 0;
       t.textContent = game.round.state === 'q' ? '⚡ ' + Math.max(0, Math.ceil(l / 1000)) + 's' : '⚡'; t.classList.toggle('hurry', l > 0 && l < 4000);
+    } else if (t && modeOf() === 'draw' && game.round) {
+      const l = game.round.state === 'draw' ? game.round.endsAt - api.now() : 0;
+      t.textContent = '🎨 ' + (l > 0 ? Math.ceil(l / 1000) + 's' : '⭐'); t.classList.toggle('hurry', l > 0 && l < 10000);
     } else if (t && game.endsAt) { const left = game.endsAt - api.now(); t.textContent = '⏱️ ' + fmtTime(left); t.classList.toggle('hurry', left < 30000); }
+    if (view === 'playing' && modeOf() === 'draw') {
+      if (dState?.cur) dState.flush(dState.cur);
+      const R = game.round, w = R && deck?.words[R.wi], h = $('#dhint');
+      if (h && w && R.state === 'draw') { const x = drawHint(w, R, api.now()); if (h._k !== x) { h._k = x; h.innerHTML = x; } }
+    }
   });
 
   function status() {
@@ -975,7 +1256,7 @@ function playerGame(pin) {
       $('#quit').onclick = async () => { await api.remove(MY); };
     } else if (view === 'playing') {
       if (from === 'lobby') sfx('start');
-      svKey = ''; streak = 0; stripKey = ''; bossLvlSeen = null;
+      svKey = ''; streak = 0; stripKey = ''; bossLvlSeen = null; drKey = ''; dState = null; vPad = null;
       const race = modeOf() === 'race';
       setTheme(modeOf());
       $app.innerHTML = `
@@ -985,7 +1266,7 @@ function playerGame(pin) {
         <div id="stage" class="stage"></div>
         <div class="mini"><div id="board" class="board"></div></div>`;
       controls(false, $('.pbar'));
-      if (modeOf() !== 'survival') nextQuestion();
+      if (!['survival', 'draw'].includes(modeOf())) nextQuestion();
     } else if (view === 'timeup') {
       setTheme(null);
       if (from === 'playing') sfx('timeup');
@@ -1038,13 +1319,14 @@ function playerGame(pin) {
       const i = list.findIndex(p => p.id === me);
       if ($('#prank')) $('#prank').textContent = medal(i);
       if (view === 'playing' && modeOf() === 'survival') svRender();
+      if (view === 'playing' && modeOf() === 'draw') drawRender(list);
       if (view === 'playing' && modeOf() === 'race') renderRace($('#ptrack'), list, me, true);
       if (view === 'playing' && STRIP.includes(modeOf())) stripRender(list);
       const ps = $('#pscore');
       if (ps) {
         const sc = list[i]?.score || 0;
         const t = modeOf() === 'race' ? `🚢 ${sc}/${GOAL}` : modeOf() === 'survival' ? heartsHtml(list[i]?.hearts ?? HEARTS)
-          : ({ boss: '⚔️ ', tug: '💪 ', bomb: '🪙 ' }[modeOf()] || '💰 ') + sc;
+          : ({ boss: '⚔️ ', tug: '💪 ', bomb: '🪙 ', lava: '🧱 ', draw: '🎨 ' }[modeOf()] || '💰 ') + sc;
         if (ps.textContent !== t) { ps.textContent = t; ps.classList.remove('bump'); void ps.offsetWidth; ps.classList.add('bump'); }
       }
     }
@@ -1126,7 +1408,7 @@ function playerGame(pin) {
     sfx(ok ? 'correct' : 'wrong');
     const md = modeOf(), race = md === 'race', fast = STRIP.includes(md);
     if (ok) {
-      const go = { race: raceStep, boss: bossHit, tug: tugPull, bomb: bombRight }[md] || showChests;
+      const go = { race: raceStep, boss: bossHit, tug: tugPull, bomb: bombRight, lava: lavaBuild }[md] || showChests;
       setTimeout(() => { if (phase === 'answered' && $('#stage') === stage) go(); }, fast ? 350 : 650);
     } else {
       streak = 0;
@@ -1135,6 +1417,7 @@ function playerGame(pin) {
       const extra = race ? '<div class="anchor"><span>⚓</span> Anchor down! Wait…<i><b></b></i></div>'
         : md === 'boss' ? `<div class="sub">💚 The boss heals +${BOSS_HEAL}!</div>`
         : md === 'tug' ? '<div class="anchor"><span>😵</span> You slipped! Wait…<i><b style="animation-duration:2s"></b></i></div>'
+        : md === 'lava' ? '<div class="sub">🌋 The lava jumps up!</div>'
         : holder ? '<div class="sub">💣 Quick! Try the next one!</div>' : '';
       after.innerHTML = `<div class="msg bad">❌ Oops! The answer is: ${Q.answer}${extra}</div>`;
       if (race || md === 'tug') replay(stage, 'rock');
@@ -1159,6 +1442,14 @@ function playerGame(pin) {
     sfx('hit');
     await changeScore(s => s + (bonus ? 2 : 1));
     autoNext(stage, 650);
+  }
+  async function lavaBuild() {
+    phase = 'hit'; streak++;
+    const bonus = streak % 3 === 0, n = bonus ? 2 : 1, stage = $('#stage'), k = byJoin(playersOf(game)).findIndex(p => p.id === me);
+    stage.innerHTML = `<div class="hitfx lava"><span><img class="hfimg" src="${artUrl('blk' + (Math.max(0, k) % 4))}" alt="🧱"></span><b>+${n} block${n > 1 ? 's' : ''}!</b>${bonus ? '<small>🔥 3 in a row: +2!</small>' : ''}</div>`;
+    sfx('hit');
+    await changeScore(s => s + n);
+    autoNext(stage, 600);
   }
   async function bombRight() {
     const B = game.bomb, stage = $('#stage');
@@ -1217,6 +1508,11 @@ function playerGame(pin) {
         : !B ? '💣 Get ready…' : boom ? `💥 BOOM! ${h0 ? esc(who(h0)) : ''} is OUT 👻`
         : hot ? '💣 YOU have the bomb! Answer right to pass it!' : `💣 ${h0 ? esc(who(h0)) : '…'} has the bomb`;
       h = `<div class="brow">${toks}</div><div class="bmsg">${msg}${ghost && !hot ? ' · <span class="gtag">👻 You are a ghost</span>' : ''}</div>`;
+    } else if (md === 'lava') {
+      const L = lavaInfo(game, list), gap = L.tower - L.lava, lv = Math.max(0, Math.floor(L.lava));
+      hot = gap < 6 && !game.result;
+      const pct = Math.max(4, Math.min(100, (gap / 20) * 100));
+      h = `<span class="lt">🧱 <b>${L.tower}</b></span><div class="lgap ${hot ? 'danger' : ''}"><div style="width:${pct}%"></div><span>${game.result?.kind === 'lava' ? (game.result.win ? '🏆 Safe!' : '🌋 Melted!') : hot ? '⚠️ DANGER! Answer fast!' : '🧱 Tower vs 🌋 Lava'}</span></div><span class="ll">🌋 <b>${lv}</b></span>`;
     } else if (md === 'tug') {
       const T = tugInfo(game, list), t = TEAMS[myInfo().team];
       h = `<span class="tme" style="background:${t?.c || '#999'}">${t ? t.e + ' ' + t.name : '…'}</span><div class="srope"><i class="z0"></i><i class="z1"></i><span class="sflag" style="left:${50 - T.pos * 30}%">🚩</span></div><b>${TEAMS[0].e}${T.s[0]} : ${T.s[1]}${TEAMS[1].e}</b>`;
@@ -1225,6 +1521,86 @@ function playerGame(pin) {
     el.classList.toggle('bstrip', md === 'bomb');
     $('#stage')?.classList.toggle('hot', hot);
     if (h !== stripKey) { el.innerHTML = h; stripKey = h; }
+  }
+
+  // ----- 🎨 Vẽ & đoán: em tới lượt vẽ trên điện thoại, các em khác xem hình + gõ từ -----
+  const lev = (a, b) => { const d = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
+  const roundDraw = (R, obj) => Object.fromEntries(Object.entries(obj || {}).filter(([, c]) => c && c.n === R.n));
+  function drawRender(list) {
+    const stage = $('#stage'); if (!stage) return;
+    const R = game.round;
+    if (R && !deck) { if (game.deck) loadDeck(game.deck).then(d => { deck = d; drKey = ''; drawRender(playersOf(game)); }).catch(() => {}); return; }
+    const w = R && deck.words[R.wi], mine = R && R.drawer === me, got = !!(R && myInfo().gd && myInfo().gd.n === R.n);
+    const key = !R || !w ? 'wait' : `${R.n}|${R.state}|${R.wi}|${mine ? 1 : 0}|${got ? 1 : 0}`;
+    if (key !== drKey) {
+      drKey = key; dState = null; vPad = null;
+      const d = R && list.find(p => p.id === R.drawer);
+      if (!R || !w) stage.innerHTML = '<div class="msg">🎨 Get ready… the first artist is coming!</div>';
+      else if (R.state === 'reveal') {
+        const line = mine ? (R.got ? `🎉 ${R.got}/${R.of} friends guessed your drawing! +${R.bonus}` : '😅 Nobody guessed it this time…')
+          : got ? `✅ You got it! +${lastPts}` : '😅 The word was…';
+        stage.innerHTML = `<div class="dreveal st">${w.img ? imgTag(w.img, 'dimg') : ''}<div class="dword2">${esc(w.w)}</div><div class="dvi">${esc(w.vi)}</div><div class="dgot">${line}</div></div>`;
+      } else if (mine) drawerUI(stage, R, w);
+      else {
+        stage.innerHTML = `<div class="dwho">🎨 ${d ? esc(who(d)) : '…'} is drawing</div><div id="dhint" class="dhint"></div><div class="dpad view"><canvas id="vcv"></canvas></div>
+          ${got ? `<div class="msg good">✅ You got it! +${lastPts}<br><small>Wait for the others…</small></div>` : '<form id="gform" class="gform"><input id="guess" maxlength="30" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type the word…"><button>➤</button></form><div id="gmsg" class="gmsg"></div>'}`;
+        vPad = new DrawPad($('#vcv'));
+        const fm = $('#gform');
+        if (fm) fm.onsubmit = e => {
+          e.preventDefault();
+          const inp = $('#guess'), v = inp.value.trim(); if (!v || game.round?.n !== R.n || game.round.state !== 'draw') return;
+          inp.value = '';
+          if (guessOk(v, w.w)) {
+            lastPts = 10 + Math.round((20 * Math.max(0, R.endsAt - api.now())) / DRAW_TIME);
+            sfx('correct');
+            api.update(MY, { gd: { n: R.n, t: api.now() } });
+            changeScore(x => x + lastPts); bumpStat('right');
+            feed(`✅ ${who(myInfo())} guessed it! +${lastPts}`, null, 'got');
+            return;
+          }
+          const close = lev(normWord(v), normWord(mainWord(w.w))) <= 1;
+          sfx('wrong'); replay(inp, 'rock');
+          $('#gmsg').innerHTML = close ? '🔥 So close! Check the spelling!' : `❌ <s>${esc(v)}</s> – try again!`;
+          if (!close && api.now() - lastGuessFeed > 1200) { lastGuessFeed = api.now(); feed(`${myInfo().avatar} ${myInfo().name}: ${v.slice(0, 20)}`, null, 'guess'); }
+          inp.focus();
+        };
+        setTimeout(() => $('#guess')?.focus(), 50);
+      }
+    }
+    if (R && R.state === 'draw' && !mine && vPad) vPad.show(roundDraw(R, list.find(p => p.id === R.drawer)?.draw));
+  }
+  function drawerUI(stage, R, w) {
+    stage.innerHTML = `
+      <div class="dword"><span>🎨 Draw this:</span>${w.img ? imgTag(w.img, 'dpic') : ''}<b>${esc(w.w)}</b><small>${esc(w.vi)}</small></div>
+      <div class="dpad"><canvas id="mycv"></canvas></div>
+      <div class="dtools"><div class="dcols">${DRAW_COLORS.map((c, i) => `<button data-c="${i}" style="--c:${c}" class="${i ? '' : 'on'} ${i === DRAW_COLORS.length - 1 ? 'eraser' : ''}" title="${i === DRAW_COLORS.length - 1 ? 'Eraser' : ''}"></button>`).join('')}</div>
+        <div class="dsz">${DRAW_SIZES.map((z, i) => `<button data-z="${i}" class="${i === 1 ? 'on' : ''}"><i style="--s:${6 + i * 7}px"></i></button>`).join('')}<button id="dundo" title="Undo">↶</button><button id="dclr" title="Clear">🗑️</button>${R.skipped ? '' : '<button id="dskip">🔄 New word</button>'}</div></div>
+      <div class="sub">✋ No letters, no numbers – just pictures!</div>`;
+    const cv = $('#mycv'), pad = new DrawPad(cv), strokes = [];
+    const S = dState = { cur: null, col: 0, sz: 1 };
+    const pos = e => { const r = cv.getBoundingClientRect(); return [Math.round(((e.clientX - r.left) / r.width) * DRAW_W), Math.round(((e.clientY - r.top) / r.height) * DRAW_H)]; };
+    S.flush = st => {
+      if (st.sent >= st.pts.length) return;
+      const pts = st.pts.slice(Math.max(0, st.sent - 2)); st.sent = st.pts.length;
+      const pr = Promise.resolve(api.push(`${MY}/draw`, { n: R.n, c: st.c, w: st.w, p: pts.join(',') })).then(r => { st.keys.push(typeof r === 'string' ? r : r?.key); }).catch(() => {});
+      st.pend = Promise.all([st.pend, pr]);
+    };
+    cv.onpointerdown = e => { e.preventDefault(); cv.setPointerCapture?.(e.pointerId); S.cur = { c: S.col, w: S.sz, pts: pos(e), sent: 0, keys: [], pend: null }; strokes.push(S.cur); pad.line(S.cur.c, S.cur.w, S.cur.pts); };
+    cv.onpointermove = e => {
+      const st = S.cur; if (!st) return;
+      const p = pos(e), n = st.pts.length; if (Math.hypot(p[0] - st.pts[n - 2], p[1] - st.pts[n - 1]) < 4) return;
+      pad.line(st.c, st.w, [st.pts[n - 2], st.pts[n - 1], ...p]); st.pts.push(...p);
+    };
+    cv.onpointerup = cv.onpointercancel = () => { if (S.cur) { S.flush(S.cur); S.cur = null; } };
+    const redraw = () => { pad.clear(); strokes.forEach(st => pad.line(st.c, st.w, st.pts)); };
+    stage.querySelector('.dcols').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; S.col = +b.dataset.c; stage.querySelectorAll('.dcols button').forEach(x => x.classList.toggle('on', x === b)); sfx('click'); };
+    stage.querySelector('.dsz').onclick = async e => {
+      const z = e.target.closest('[data-z]');
+      if (z) { S.sz = +z.dataset.z; stage.querySelectorAll('[data-z]').forEach(x => x.classList.toggle('on', x === z)); return sfx('click'); }
+      if (e.target.closest('#dundo')) { const st = strokes.pop(); if (!st) return; redraw(); await st.pend; const u = {}; st.keys.forEach(k => { if (k) u['draw/' + k] = null; }); if (Object.keys(u).length) api.update(MY, u); }
+      else if (e.target.closest('#dclr')) { const pend = strokes.map(st => st.pend); strokes.length = 0; redraw(); await Promise.all(pend); api.update(MY, { draw: null }); }
+      else if (e.target.closest('#dskip')) { e.target.closest('#dskip').disabled = true; api.update(MY, { skip: R.n }); sfx('swap'); }
+    };
   }
 
   // ----- Đua thuyền: đúng → +1 bước, rồi chọn 1 trong 3 chai thư -----
@@ -1459,6 +1835,8 @@ function $(s) { return document.querySelector(s); }
 function route() {
   stopAll();
   if (location.hash === '#host') {
+    const bd = SS.get('board', null);
+    if (bd && bd.tiles) return boardGame(bd);
     const pin = SS.get('hostPin', null);
     if (pin) return api.get(`games/${pin}/host`).then(h => (h === api.uid ? hostGame(pin) : hostSetup()));
     return hostSetup();

@@ -779,6 +779,137 @@ export class TugWar extends Scene {
   }
 }
 
+// =================== 🌋 DUNG NHAM: cả lớp xây 1 tháp (4 khối / tầng), dung nham dâng dần ===================
+const LK = 4;
+export class LavaTower extends Scene {
+  init() {
+    this.blocks = []; this.prev = null; this.lava = null; this.lavaT = -8; this.tower = 0; this.cam = 0; this.res = null; this.ppl = []; this.cols = {};
+    this.bubT = 0; this.warnT = 0;
+    preloadArt(['bg-lava', 'blk0', 'blk1', 'blk2', 'blk3', 'blk-gold', 'blk-hot', 'lava-flag', 'lava-mon']);
+  }
+  geo() {
+    const W = this.w, H = this.h, bs = clamp(H / 10.5, 26, 62);
+    return { W, H, bs, x0: W / 2 - (LK * bs) / 2, gy: H * 0.93 };
+  }
+  sy(row, G) { return G.gy - (row - this.cam) * G.bs; }
+  update(list, info, result) {
+    this.ppl = byJoin(list); this.cols = colorsOf(list);
+    const idx = {}; this.ppl.forEach((p, i) => { idx[p.id] = i; });
+    if (!this.prev) {
+      const rem = this.ppl.map(p => ({ p, n: p.score }));
+      while (rem.some(r => r.n > 0)) rem.forEach(r => { if (r.n > 0) { r.n--; this.blocks.push({ id: r.p.id, av: r.p.avatar, k: idx[r.p.id] % 4, t: -9, landed: true }); } });
+    } else {
+      let d0 = 0;
+      list.forEach(p => {
+        const d = p.score - (this.prev[p.id] || 0);
+        for (let i = 0; i < d; i++) { this.blocks.push({ id: p.id, av: p.avatar, k: idx[p.id] % 4, t: this.t + (d0++) * 0.12, landed: false }); }
+      });
+      if (d0) this.sfx('pop');
+    }
+    this.prev = Object.fromEntries(list.map(p => [p.id, p.score]));
+    this.lavaT = info.lava; if (this.lava === null) this.lava = info.lava;
+    if (result && result.kind === 'lava' && !this.res) {
+      this.res = result; this.resT = this.t;
+      const G = this.geo();
+      if (result.win) { this.confetti(['#ffd36b', '#fff', '#ff9f1c', '#14b8a6'], 170); this.fireworks(['#ffd36b', '#fff', '#60a5fa'], 6); this.say(G.W / 2, G.H * 0.3, 'SAFE!', '#fff', clamp(G.W * 0.09, 50, 110), { life: 3.6, rise: 10, stroke: '#7a2e00', star: '#ffb703' }); }
+      else { this.lavaT = Math.max(this.lavaT, this.blocks.length + LK * 2); this.shake(16, 1.2); this.flash = 0.9; this.flashC = '255,120,30'; this.say(G.W / 2, G.H * 0.3, 'MELTED!', '#fff', clamp(G.W * 0.09, 50, 110), { life: 3.6, rise: 10, stroke: '#7a0000', star: '#ff4d1a' }); }
+    }
+  }
+  step(dt) {
+    this.lava += (this.lavaT - (this.lava ?? 0)) * Math.min(1, dt * 2);
+    const G = this.geo(), top = Math.ceil(this.blocks.length / LK), vis = (G.gy - G.H * 0.18) / G.bs;
+    const want = top + 1.5 - vis;
+    this.cam += (Math.max(0, want) - this.cam) * Math.min(1, dt * 2.5);
+    // khối rơi xuống: chạm thì tung bụi
+    this.blocks.forEach((b, i) => {
+      if (b.landed || this.t < b.t + 0.32) return;
+      b.landed = true;
+      const r = Math.floor(i / LK), c = i % LK, x = G.x0 + (c + 0.5) * G.bs, y = this.sy(r, G);
+      this.burst(x, y, 8, { ang: -Math.PI / 2, spread: 1.3, v0: 40, v1: 120, g: 200, l0: 0.3, l1: 0.6, r0: 3, r1: 6, c: 'rgba(230,200,170,.8)', kind: 'smoke', grow: 1, jx: G.bs * 0.4 });
+    });
+    // bọt + tàn lửa
+    this.bubT -= dt;
+    const ly = this.sy(this.lava / LK, G);
+    if (this.bubT <= 0 && ly < G.H + 20) {
+      this.bubT = 0.08;
+      this.parts.push({ x: rnd(0, G.W), y: ly + rnd(2, 20), vx: rnd(-15, 15), vy: rnd(-90, -40), g: -20, life: rnd(0.8, 1.6), age: 0, r: rnd(1.5, 3.5), c: Math.random() < 0.5 ? '#ffd166' : '#ff7b00', kind: '', spin: 0, grow: 0 });
+    }
+    const gap = this.blocks.length - this.lava;
+    this.warn = !this.res && gap < LK * 1.5;
+    if (this.warn) { this.warnT -= dt; if (this.warnT <= 0) { this.warnT = 1; this.sfx('tick'); } }
+  }
+  draw() {
+    const g = this.g, G = this.geo(), { W, H, bs, x0, gy } = G, t = this.t;
+    // nền hang núi lửa (trôi chậm theo camera)
+    const im = art('bg-lava');
+    if (im) {
+      const sc = Math.max(W / im.naturalWidth, H / im.naturalHeight) * 1.15, w = im.naturalWidth * sc, h = im.naturalHeight * sc;
+      const oy = clamp(H - h + this.cam * bs * 0.18, H - h, 0);
+      g.drawImage(im, (W - w) / 2, oy, w, h);
+    } else { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#2b0b0b'); gr.addColorStop(1, '#7a1d0a'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+    // nền đá dưới tháp
+    const fy = this.sy(0, G);
+    if (fy < H + 10) {
+      g.fillStyle = '#3b2230'; g.fillRect(0, fy, W, H - fy + 10);
+      g.fillStyle = '#5a3443'; g.fillRect(0, fy, W, 6);
+      g.fillStyle = '#2a1520'; this.rr(x0 - bs * 0.3, fy, LK * bs + bs * 0.6, bs * 0.5, 6); g.fill();
+    }
+    // thước đo chiều cao (mỗi 5 tầng)
+    g.font = `800 ${clamp(bs * 0.3, 11, 16)}px ${FONT}`; g.textAlign = 'right';
+    for (let r = Math.max(0, Math.floor(this.cam / 5) * 5); r < this.cam + 14; r += 5) {
+      const y = this.sy(r, G); if (y < 20 || y > H) continue;
+      g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x0 - bs * 1.4, y - 1, bs * 0.6, 2);
+      g.fillStyle = 'rgba(255,240,220,.8)'; g.fillText(String(r * LK), x0 - bs * 1.5, y + 5);
+    }
+    // tháp
+    const n = this.blocks.length;
+    this.blocks.forEach((b, i) => {
+      const r = Math.floor(i / LK), c = i % LK, yb = this.sy(r, G);
+      if (yb < -bs || yb - bs > H) return;
+      const k = clamp((this.t - b.t) / 0.32, 0, 1); if (k <= 0 && !b.landed) return;
+      const y = yb - bs - (1 - easeOut(k)) * H * 0.6, x = x0 + c * bs;
+      const hot = this.lava > i - LK && this.lava > 0 && !(this.res && this.res.win);
+      const name = hot ? 'blk-hot' : (i + 1) % 25 === 0 ? 'blk-gold' : 'blk' + b.k;
+      if (!this.pic(name, x + bs / 2, y + bs, bs * 1.02, { ax: 0.5, ay: 1 })) { g.fillStyle = PAL[b.k]; this.rr(x + 1, y + 1, bs - 2, bs - 2, 6); g.fill(); }
+      if (i >= n - LK * 6 || bs > 40) { g.globalAlpha = 0.95; this.emoji(b.av, x + bs / 2, y + bs * 0.55, bs * 0.42); g.globalAlpha = 1; }
+    });
+    // các bạn đứng trên đỉnh tháp
+    const topRow = Math.ceil(n / LK), ty = this.sy(topRow, G), lose = this.res && !this.res.win;
+    if (!lose) {
+      const m = this.ppl.length, sp = Math.min(bs * 0.95, (LK * bs + bs * 2) / Math.max(1, m)), cx = W / 2;
+      this.ppl.forEach((p, i) => {
+        const x = cx + (i - (m - 1) / 2) * sp, jump = Math.abs(Math.sin(t * 5 + i * 1.3)) * bs * (this.res ? 0.5 : 0.12);
+        this.avatar(x, ty - bs * 0.42 - jump, bs * 0.36, p, this.cols[p.id]);
+        if (this.warn && i % 2 === 0) this.emoji('💦', x + bs * 0.35, ty - bs * 0.8 - jump, bs * 0.25);
+      });
+      if (this.res?.win) this.pic('lava-flag', x0 + LK * bs + bs * 0.2, ty, bs * 1.6, { ax: 0.15, ay: 1, rot: Math.sin(t * 3) * 0.05 });
+    }
+    // dung nham
+    const ly = this.sy(this.lava / LK, G);
+    if (ly < H + 30) {
+      const gl = g.createLinearGradient(0, ly - bs * 2.5, 0, ly); gl.addColorStop(0, 'rgba(255,120,20,0)'); gl.addColorStop(1, 'rgba(255,120,20,.45)');
+      g.fillStyle = gl; g.fillRect(0, ly - bs * 2.5, W, bs * 2.5);
+      const wave = () => { g.beginPath(); g.moveTo(0, H + 10); for (let x = 0; x <= W + 20; x += 20) g.lineTo(x, ly + Math.sin(x * 0.02 + t * 2.4) * 6 + Math.sin(x * 0.051 - t * 1.7) * 4); g.lineTo(W, H + 10); g.closePath(); };
+      const gr = g.createLinearGradient(0, ly, 0, Math.min(H, ly + bs * 4)); gr.addColorStop(0, '#ffd23f'); gr.addColorStop(0.15, '#ff8c1a'); gr.addColorStop(0.6, '#e8380d'); gr.addColorStop(1, '#8a1405');
+      g.fillStyle = gr; wave(); g.fill();
+      g.strokeStyle = 'rgba(255,245,180,.9)'; g.lineWidth = 3; g.beginPath(); for (let x = 0; x <= W + 20; x += 20) g.lineTo(x, ly + Math.sin(x * 0.02 + t * 2.4) * 6 + Math.sin(x * 0.051 - t * 1.7) * 4); g.stroke();
+      // quái dung nham nhô lên 2 bên
+      [[0.12, 0], [0.88, 1.7]].forEach(([fx, ph]) => this.pic('lava-mon', W * fx, ly + bs * 0.35 + Math.sin(t * 2 + ph) * bs * 0.15, bs * 1.3, { ax: 0.5, ay: 1, flip: fx > 0.5 }));
+    }
+    // bảng chỉ số
+    const fs = clamp(H * 0.05, 18, 30);
+    this.label(fs * 4.2, fs * 1.2, `🧱 Tower ${n}`, { size: fs, bg: 'rgba(20,10,30,.8)', c: '#ffe28a', border: '#ffb703' });
+    this.label(W - fs * 4.2, fs * 1.2, `🌋 Lava ${Math.max(0, Math.floor(this.lava))}`, { size: fs, bg: 'rgba(60,10,0,.85)', c: '#ffd0a0', border: '#ff5a1f' });
+  }
+  over() {
+    if (!this.warn) return;
+    const g = this.g, W = this.w, H = this.h, a = 0.35 + 0.25 * Math.sin(this.t * 8);
+    const gr = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H); gr.addColorStop(0, 'rgba(255,0,0,0)'); gr.addColorStop(1, `rgba(255,40,0,${a})`);
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    this.label(W / 2, H * 0.12, '⚠️ DANGER! Answer fast!', { size: clamp(H * 0.055, 18, 32), bg: 'rgba(200,20,0,.9)', c: '#fff', border: '#ffd23f' });
+  }
+}
+
 // =================== 🏆 KẾT QUẢ: sân khấu trao giải, bục 1-2-3, đèn quét, huy chương ===================
 export const artUrl = n => `art/${n}.webp?v=${ART_V}`;
 export class AwardShow extends Scene {
