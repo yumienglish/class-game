@@ -23,7 +23,7 @@ function ensure() {
 const AUDIO = new URL('./audio/', import.meta.url).href;
 const SFX_FILES = ['correct', 'wrong', 'start', 'coins', 'jackpot', 'magic', 'steal', 'lose', 'robbed', 'timeup', 'click', 'pop', 'chests', 'open', 'swap', 'empty', 'tick'];
 const COMBO = { win: [['jackpot', 0], ['start', 0.95]], coin: [['coins', 0]] };
-const MUSIC_FILES = { lobby: 'music-lobby', game: 'music-game', boss: 'music-boss', bomb: 'music-bomb', tug: 'music-tug' };
+const MUSIC_FILES = { lobby: 'music-lobby', game: 'music-game', boss: 'music-boss', bomb: 'music-bomb', tug: 'music-tug', duel: 'music-boss', king: 'music-tug', land: 'music-bomb' };
 const bufs = {}, loading = {};
 function load(name) {
   if (bufs[name]) return Promise.resolve(bufs[name]);

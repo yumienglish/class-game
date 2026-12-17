@@ -1,7 +1,7 @@
 import { connect } from './backend.js?v=2';
-import { sfx, music, musicSpeed, controls } from './sound.js?v=4';
+import { sfx, music, musicSpeed, controls } from './sound.js?v=5';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, AwardShow, artUrl } from './scenes2d.js?v=5';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, artUrl } from './scenes2d.js?v=6';
 
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -52,7 +52,7 @@ const medal = i => ['🥇', '🥈', '🥉'][i] || '#' + (i + 1);
 const joinUrl = pin => location.origin + location.pathname + '?pin=' + pin + (api.local ? '&demo' : '');
 const playersOf = g => Object.entries(g?.players || {})
   .filter(([, p]) => p && p.name)
-  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null, miss: p.miss || {}, redo: p.redo || null, team: p.team ?? null, booms: p.booms || 0, pass: p.pass || null, gd: p.gd || null, skip: p.skip ?? null, draw: p.draw || null }))
+  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null, miss: p.miss || {}, redo: p.redo || null, team: p.team ?? null, booms: p.booms || 0, pass: p.pass || null, gd: p.gd || null, skip: p.skip ?? null, draw: p.draw || null, act: p.act || 0, claim: p.claim || null, fishc: p.fishc || null }))
   .sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
 
 // ---------- Bộ từ vựng có tranh ----------
@@ -63,7 +63,8 @@ const DECKS = {
 const QTYPES = { pic: '🖼️ Picture → word', vi: '💬 Vietnamese → word', def: '📖 Meaning → word', word2pic: '🔤 Word → picture',
   en2vi: '🇻🇳 Word → Vietnamese', spell: '🔠 Spell it', form: '🧩 Word form', col: '🔗 Collocation' };
 const WORD_TYPES = ['pic', 'vi', 'def', 'word2pic', 'en2vi', 'spell'];
-const MODES = { treasure: '🏴‍☠️ Treasure chests', race: '🚢 Ship race', survival: '⚡ Survival', boss: '🐙 Boss battle', bomb: '💣 Hot bomb', tug: '🪢 Tug of war', draw: '🎨 Draw & guess', lava: '🌋 Floor is lava', board: '🎁 Mystery board' };
+const MODES = { treasure: '🏴‍☠️ Treasure chests', race: '🚢 Ship race', survival: '⚡ Survival', boss: '🐙 Boss battle', bomb: '💣 Hot bomb', tug: '🪢 Tug of war', draw: '🎨 Draw & guess', lava: '🌋 Floor is lava', board: '🎁 Mystery board',
+  duel: '⚔️ Duel tournament', land: '🗺️ Land grab', king: '👑 King of the hill', fish: '🎣 Lucky fishing' };
 const MODE_HINT = {
   treasure: 'Right answer → pick a chest: points, steal, swap…',
   race: 'Right answer → your ship sails 1 step + a message bottle. First to the treasure island wins!',
@@ -73,6 +74,10 @@ const MODE_HINT = {
   tug: '2 teams pull a rope. Right answer → your team pulls (3 in a row = +1). Pull the flag to your side to win! Click a name in the lobby to change team. (2+ players)',
   draw: 'One student draws a word on their phone, everyone else types the word. Faster = more points. The artist gets points for every friend who guesses! (picture/word sets only, 2+ players)',
   lava: 'The whole class builds ONE tower. Right answer = +1 block (3 in a row = +2). The lava rises faster and faster, and every wrong answer makes it jump! Keep the tower above the lava until time is up!',
+  duel: '1 vs 1 knockout! Everyone gets the same question. Right beats wrong, faster beats slower. Win 2 points → next round. Knocked out? Keep answering for fan points. The champion gets +100! (2+ players)',
+  land: 'Right answer → tap the map to take 1 square next to your land. You can take a friend’s square too (new squares have a 🛡️ for 10 s). Most land wins! (3 in a row = 2 squares)',
+  king: 'One King on the throne gets points every second. Right answer → hit the King (−1 ❤️). The last hit takes the crown! The King answers right to heal. (2+ players)',
+  fish: 'Right answer → cast your rod and catch something: small fish, big fish, golden fish… or an old boot! Biggest total weight wins. Watch out for FRENZY time (×2)!',
   board: 'Teams on ONE screen, no phones needed. A team picks a box and answers out loud; you click the answer they say. Right → the box opens: points, ×2, steal, swap, BOOM…',
 };
 const GOAL = 20, SV_TIME = 12000, SV_REVEAL = 4000, HEARTS = 3;
@@ -150,7 +155,35 @@ class DrawPad {
 // ---- 🌋 Dung nham: cả lớp xây 1 tháp (tổng điểm = số khối); dung nham do máy cô tính, dâng nhanh dần ----
 const LAVA_HEAD = 8, LAVA_R0 = 2, LAVA_R1 = 5, LAVA_WRONG = 0.5; // khối / em / phút: đầu giờ → cuối giờ; mỗi câu sai +0.5
 const lavaInfo = (game, list) => ({ tower: list.reduce((s, p) => s + p.score, 0), lava: game?.lava ? game.lava.h : -LAVA_HEAD });
-const NEED2 = ['bomb', 'tug', 'draw'], STRIP = ['boss', 'bomb', 'tug', 'lava'];
+// ---- ⚔️ Đấu loại 1-1: dùng chung round (câu hỏi do máy cô phát) với Sinh tồn; game.duel = { r, pairs ['a|b'], w {id: điểm trận}, out {id: true} } ----
+const DU_WIN = 2, DU_BOUT = 5, DU_MATCH = 30, DU_CHAMP = 100;
+const duPairs = D => toArr(D?.pairs).map(x => String(x).split('|')).map(([a, b]) => [a, b || null]);
+const duStage = n => (n <= 2 ? '🏆 FINAL' : n <= 4 ? '🔥 Semi-finals' : n <= 8 ? '⚔️ Quarter-finals' : '⚔️ Round');
+// ---- 👑 Vua: game.king = { id, hp, max, since }; em gửi số lượt đúng (players/x/act), máy cô trừ / hồi máu ----
+const KING_PTS = 3; // điểm / giây cho vua
+// ---- 🎣 Câu cá: điểm = tổng cân nặng; game.fish = { ev: 'frenzy', until } ----
+const FISH = [
+  { id: 'boot', name: 'Old boot', lb: [0, 0], w: 10 }, { id: 'can', name: 'Tin can', lb: [0, 0], w: 7 }, { id: 'duck', name: 'Rubber duck', lb: [1, 1], w: 5 },
+  { id: 'minnow', name: 'Minnow', lb: [3, 8], w: 20 }, { id: 'clown', name: 'Clownfish', lb: [6, 14], w: 16 }, { id: 'puffer', name: 'Pufferfish', lb: [10, 22], w: 12 },
+  { id: 'tuna', name: 'Tuna', lb: [25, 45], w: 9 }, { id: 'octo', name: 'Octopus', lb: [20, 40], w: 7 }, { id: 'sword', name: 'Swordfish', lb: [40, 70], w: 5 },
+  { id: 'shark', name: 'Shark', lb: [60, 100], w: 3 }, { id: 'chest', name: 'Treasure chest', lb: [50, 50], w: 3, chest: true }, { id: 'gold', name: 'GOLDEN FISH', lb: [150, 200], w: 1 },
+];
+const FRENZY = [55000, 80000], FRENZY_LEN = 15000;
+// ---- 🗺️ Chiếm đất: game.land = { cw, ch, c: { ô: { o, t } } }; em gửi players/x/claim = { i, n }, máy cô duyệt ----
+const LAND_SHIELD = 10000, LAND_PAL = ['#ff4d6d', '#14b8a6', '#ff9f1c', '#5b6cff', '#c04cfd', '#2fbf4a', '#ff6b35', '#1e90ff', '#e84393', '#00a6a6', '#f4c20d', '#8e5cff'];
+const landColors = list => { const m = {}; byJoin(list).forEach((p, i) => { m[p.id] = LAND_PAL[i % LAND_PAL.length]; }); return m; };
+const landCells = L => { const out = {}; Object.entries(L?.c || {}).forEach(([k, v]) => { if (v && v.o) out[k] = v; }); return out; };
+const landNb = (L, i) => { const x = i % L.cw, y = Math.floor(i / L.cw), r = []; if (x > 0) r.push(i - 1); if (x < L.cw - 1) r.push(i + 1); if (y > 0) r.push(i - L.cw); if (y < L.ch - 1) r.push(i + L.cw); return r; };
+function landOptions(L, me, now) {
+  const C = landCells(L), N = L.cw * L.ch, mine = Object.keys(C).filter(k => C[k].o === me).map(Number);
+  const free = i => !C[i] || (C[i].o !== me && now - (C[i].t || 0) >= LAND_SHIELD);
+  let ok = new Set();
+  if (mine.length) mine.forEach(i => landNb(L, i).forEach(j => { if (free(j)) ok.add(j); }));
+  if (!ok.size) for (let i = 0; i < N; i++) if (!C[i]) ok.add(i);
+  if (!ok.size) for (let i = 0; i < N; i++) if (free(i)) ok.add(i);
+  return ok;
+}
+const NEED2 = ['bomb', 'tug', 'draw', 'duel', 'king'], STRIP = ['boss', 'bomb', 'tug', 'lava', 'duel', 'king', 'fish', 'land'];
 const deckCache = {};
 function loadDeck(id) {
   if (!DECKS[id]) return Promise.reject(new Error('Word set not found: ' + id));
@@ -306,7 +339,7 @@ function renderRace(el, list, me, track = false) {
   el._scene.update(list, me);
 }
 const heartsHtml = n => '❤️'.repeat(Math.max(0, n)) + '🖤'.repeat(Math.max(0, HEARTS - n));
-const THEMES = { race: 'seamode', boss: 'bossmode', bomb: 'bombmode', tug: 'tugmode', draw: 'drawmode', lava: 'lavamode', board: 'boardmode' };
+const THEMES = { race: 'seamode', boss: 'bossmode', bomb: 'bombmode', tug: 'tugmode', draw: 'drawmode', lava: 'lavamode', board: 'boardmode', duel: 'duelmode', land: 'landmode', king: 'kingmode', fish: 'fishmode' };
 function setTheme(md) { [...Object.values(THEMES), 'ghostmode'].forEach(c => document.body.classList.remove(c)); if (THEMES[md]) document.body.classList.add(THEMES[md]); }
 const replay = (el, c) => { if (!el) return; el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
 const byJoin = list => [...list].sort((a, b) => a.joinedAt - b.joinedAt || (a.id < b.id ? -1 : 1));
@@ -334,6 +367,15 @@ function resultBanner(game, me) {
     if (w && alive.length === 1) return `<div class="banner win">👑 ${w.avatar} ${esc(w.name)} is the last one standing! +${BOMB_WIN}${me === w.id ? ' 🎉' : ''}</div>`;
     return alive.length ? `<div class="banner">⏰ Time’s up! Survivors +${BOMB_SURVIVE}: ${alive.map(p => p.avatar + ' ' + esc(p.name)).join(', ')}</div>` : '<div class="banner lose">💥 Nobody survived!</div>';
   }
+  if (md === 'duel' && r) {
+    const c = playersOf(game).find(p => p.id === r.champ);
+    return c ? `<div class="banner win">🏆 ${c.avatar} ${esc(c.name)} is the ${r.time ? 'last one standing' : 'CHAMPION'}!${me === c.id ? ' 🎉' : ''}</div>` : '';
+  }
+  if ((md === 'fish' || md === 'land') && game.status === 'ended') {
+    const top = playersOf(game).sort((a, b) => b.score - a.score)[0];
+    if (top && top.score > 0) return `<div class="banner win">${md === 'fish' ? `🎣 ${top.avatar} ${esc(top.name)} caught the most: <b>${top.score} lb</b>!` : `🗺️ ${top.avatar} ${esc(top.name)} owns the biggest land: <b>${top.score}</b> squares!`}${me === top.id ? ' 🎉' : ''}</div>`;
+  }
+  if (md === 'king' && r) { const k = playersOf(game).find(p => p.id === r.king); return k ? `<div class="banner win">👑 ${k.avatar} ${esc(k.name)} ended the game as King!</div>` : ''; }
   if (md === 'lava' && r) return r.win ? `<div class="banner win">🏆 The tower survived! The class built <b>${r.h}</b> blocks 🧱${r.h ? '' : ''}</div>`
     : `<div class="banner lose">🌋 The lava got the tower at <b>${r.h}</b> blocks… Try again!</div>`;
   if (md === 'tug' && r) {
@@ -343,7 +385,7 @@ function resultBanner(game, me) {
   }
   return '';
 }
-const SCORE_LBL = { boss: '⚔️ Damage', tug: '💪 Pulls', race: '🚢 Steps', lava: '🧱 Blocks' };
+const SCORE_LBL = { boss: '⚔️ Damage', tug: '💪 Pulls', race: '🚢 Steps', lava: '🧱 Blocks', land: '🚩 Squares', fish: '🐟 Pounds (lb)' };
 const nameTag = (game, p) => (game.mode === 'tug' && TEAMS[p.team] ? TEAMS[p.team].e + ' ' : '') + `${p.avatar} ${esc(p.name)}` + (game.mode === 'bomb' && p.booms ? ` <small>💥×${p.booms}</small>` : '');
 
 // ---------- 🏅 Meme cho từng em ở màn kết quả (hình ChatGPT art/meme-*.webp) ----------
@@ -671,6 +713,7 @@ function hostGame(pin) {
   let deckH = null, svBusy = false, svShown = '', reviewSig = null;
   let bossBusy = false, bombBusy = false, teamBusy = false, lastFuse = null;
   let drBusy = false, drShown = '', drPad = null, drUsed = new Set(), lavaH = null, lavaW = 0, lavaT = 0, lavaSaved = 0;
+  let duBusy = false, kingBusy = false, kingSeen = null, kingPay = 0, fishBusy = false, landBusy = false, landSeen = null;
   const seenChips = new Set();
   const modeOf = () => game?.mode || 'treasure';
   controls(true);
@@ -869,8 +912,159 @@ function hostGame(pin) {
     }
     if (now - lavaSaved >= 1000) { lavaSaved = now; api.update(P, { lava: { h: Math.round(lavaH * 10) / 10, w: lavaW } }); }
   }
+  // ----- ⚔️ Đấu loại 1-1 -----
+  const nmOf = (list, id) => { const p = list.find(x => x.id === id); return p ? p.avatar + ' ' + p.name : '…'; };
+  function duSetup(list) {
+    const ids = shuffle(list.filter(p => p.online).map(p => p.id)), pairs = [];
+    for (let i = 0; i < ids.length; i += 2) pairs.push(ids[i] + '|' + (ids[i + 1] || ''));
+    return { r: 1, pairs };
+  }
+  const duWinner = (D, [a, b], list) => {
+    if (!b) return a;
+    const w = D.w || {}; if ((w[a] || 0) >= DU_WIN) return a; if ((w[b] || 0) >= DU_WIN) return b;
+    const on = id => list.find(p => p.id === id)?.online;
+    if (!on(a) && on(b)) return b; if (!on(b) && on(a)) return a; if (!on(a) && !on(b)) return (w[b] || 0) > (w[a] || 0) ? b : a;
+    return null;
+  };
+  async function duNewRound(n) {
+    if (game.deck && !deckH) return;
+    let Q = svQuestion(), tries = 0;
+    while (game.round && Q.answer === game.round.answer && tries++ < 5) Q = svQuestion();
+    await api.update(P, { round: { n, prompt: Q.prompt, opts: Q.opts.map(o => o.html), ok: Q.opts.findIndex(o => o.ok), answer: Q.answer, key: Q.key || null, startAt: api.now(), endsAt: api.now() + SV_TIME, state: 'q' } });
+  }
+  async function duResolve() {
+    const R = game.round, D = game.duel, list = playersOf(game), u = {}, res = {}, add = {}, lines = [];
+    const w = { ...(D.w || {}) }, out = { ...(D.out || {}) };
+    const A = id => { const p = list.find(x => x.id === id), a = p && p.ans && p.ans.n === R.n ? p.ans : null; return { ok: !!a && a.i === R.ok, t: a && a.i === R.ok ? a.t : Infinity }; };
+    list.forEach(p => {
+      const a = A(p.id); if (!p.online && !(p.ans && p.ans.n === R.n)) return;
+      u[`players/${p.id}/${a.ok ? 'right' : 'wrong'}`] = p[a.ok ? 'right' : 'wrong'] + 1;
+      if (a.ok) add[p.id] = 10; else if (R.key) u[`players/${p.id}/miss/${R.key}`] = (p.miss[R.key] || 0) + 1;
+    });
+    duPairs(D).forEach(([a, b]) => {
+      if (duWinner({ w, out }, [a, b], list)) return;
+      const x = A(a), y = A(b);
+      const win = x.ok && !y.ok ? a : y.ok && !x.ok ? b : x.ok && y.ok ? (x.t <= y.t ? a : b) : null;
+      if (!win) { res[a] = res[b] = 'tie'; return; }
+      const lose = win === a ? b : a;
+      w[win] = (w[win] || 0) + 1; add[win] = (add[win] || 0) + DU_BOUT;
+      if (w[win] >= DU_WIN) { out[lose] = true; add[win] += DU_MATCH; res[win] = 'match'; res[lose] = 'out'; lines.push(`${nmOf(list, win)} beat ${nmOf(list, lose)}`); }
+      else { res[win] = 'win'; res[lose] = 'lose'; }
+    });
+    Object.entries(add).forEach(([id, d]) => { const p = list.find(x => x.id === id); if (p) u[`players/${id}/score`] = p.score + d; });
+    Object.assign(u, { 'duel/w': w, 'duel/out': out, 'round/state': 'reveal', 'round/revealUntil': api.now() + SV_REVEAL, 'round/res': res, 'round/result': lines.length ? '⚔️ ' + lines.join(' · ') : '' });
+    await api.update(P, u);
+  }
+  async function duAfter() {
+    const D = game.duel, list = playersOf(game), win = duPairs(D).map(pr => duWinner(D, pr, list));
+    if (win.every(Boolean)) {
+      if (win.length <= 1) {
+        const c = list.find(p => p.id === win[0]); ending = true;
+        const u = { result: { kind: 'duel', champ: win[0] || null } }; if (c) u[`players/${c.id}/score`] = c.score + DU_CHAMP;
+        await api.update(P, u);
+        if (c) await api.push(`${P}/events`, { t: api.now(), text: `🏆 ${c.avatar} ${c.name} is the CHAMPION! +${DU_CHAMP}`, kind: 'win' });
+        setTimeout(() => api.update(P, { status: 'ended' }), 3500); return;
+      }
+      const pairs = []; for (let i = 0; i < win.length; i += 2) pairs.push(win[i] + '|' + (win[i + 1] || ''));
+      await api.update(P, { duel: { r: (D.r || 1) + 1, pairs, out: D.out || null } });
+      await api.push(`${P}/events`, { t: api.now(), text: `${duStage(win.length)}! ${win.length} players left`, kind: 'boss' });
+    }
+    return duNewRound(game.round.n + 1);
+  }
+  function duTick() {
+    if (duBusy || ending || modeOf() !== 'duel') return;
+    const R = game.round, now = api.now(); let job = null;
+    if (!game.duel) job = () => api.update(P, { duel: duSetup(playersOf(game)) });
+    else if (!R) job = () => duNewRound(1);
+    else if (R.state === 'q') { const on = playersOf(game).filter(p => p.online); if (now >= R.endsAt || on.every(p => p.ans && p.ans.n === R.n)) job = duResolve; }
+    else if (R.state === 'reveal' && now >= R.revealUntil) job = duAfter;
+    if (job) { duBusy = true; Promise.resolve(job()).catch(e => console.error(e)).finally(() => { duBusy = false; }); }
+  }
+  function duShow(list) {
+    const R = game.round, D = game.duel, box = $('#svq'); if (!box) return;
+    const key = R ? R.n + R.state : '';
+    if (key !== svShown) {
+      svShown = key;
+      box.innerHTML = !R ? '<div class="msg">Get ready… ⚔️</div>' : `
+        <div class="svhead">Question ${R.n} <span id="svtime" class="svtime"></span></div>
+        <div class="qcard">${R.prompt}</div>
+        <div class="answers">${R.opts.map((o, i) => `<div class="ans ${R.state === 'reveal' ? (i === R.ok ? 'right' : 'dim') : ''}" style="--c:${COLORS[i]}"><span class="shape">${SHAPES[i]}</span><span>${o}</span></div>`).join('')}</div>
+        ${R.state === 'reveal' && R.result ? `<div class="msg good">${esc(R.result)}</div>` : ''}`;
+      if (R?.state === 'reveal') sfx(R.result ? 'jackpot' : 'correct'); else if (R) sfx('pop');
+    }
+    const prs = duPairs(D), left = prs.flat().filter(Boolean).length, w = D?.w || {}, res = R?.state === 'reveal' ? R.res || {} : {};
+    const side = id => {
+      const p = list.find(x => x.id === id); if (!p) return '<div class="dside empty">—</div>';
+      const dec = duWinner(D, prs.find(pr => pr.includes(id)), list), st = res[id] || '';
+      const mark = R?.state === 'q' ? (p.ans && p.ans.n === R.n ? '🔒' : '⏳') : { win: '✅', match: '🏅', lose: '❌', out: '💥', tie: '🤝' }[st] || '';
+      return `<div class="dside ${dec === id ? 'won' : dec ? 'lost' : ''} ${st}"><span class="dav">${p.avatar}</span><b>${esc(p.name)}</b><i>${'●'.repeat(Math.min(DU_WIN, w[id] || 0))}${'○'.repeat(Math.max(0, DU_WIN - (w[id] || 0)))}</i><em>${mark}</em></div>`;
+    };
+    if ($('#dstage')) $('#dstage').textContent = D ? `${duStage(left)} · ${left} players` : '⚔️ Get ready…';
+    if ($('#dmatches')) $('#dmatches').innerHTML = prs.map(([a, b]) => b ? `<div class="dmatch ${prs.length === 1 ? 'final' : ''}">${side(a)}<div class="dvs">VS</div>${side(b)}</div>` : `<div class="dmatch bye">${side(a)}<div class="dvs">BYE ✅</div></div>`).join('');
+    const fans = list.filter(p => D?.out?.[p.id]);
+    if ($('#dfans')) $('#dfans').innerHTML = fans.length ? `👀 Fans: ${fans.map(p => p.avatar + ' ' + esc(p.name)).join(' · ')}` : '';
+  }
+  // ----- 👑 Vua của ngọn đồi -----
+  function kingTick() {
+    if (kingBusy || ending || game.result) return;
+    const list = playersOf(game), K = game.king || null, now = api.now(), on = list.filter(p => p.online);
+    if (!kingSeen) { kingSeen = {}; list.forEach(p => { kingSeen[p.id] = p.act; }); }
+    const maxHp = Math.max(3, Math.min(12, 2 + Math.round(on.length * 0.75)));
+    let k = K ? { ...K } : null, changed = false;
+    const evs = [];
+    if (k && !on.some(p => p.id === k.id)) { k = null; changed = true; evs.push('👑 The King left the hill!'); }
+    list.forEach(p => {
+      const d = p.act - (kingSeen[p.id] ?? 0); kingSeen[p.id] = p.act;
+      for (let i = 0; i < d; i++) {
+        if (!k) { k = { id: p.id, hp: maxHp, max: maxHp, since: now, hits: 0, heals: 0, by: null, crowns: 1 }; changed = true; evs.push(`👑 ${p.avatar} ${p.name} is the first King!`); continue; }
+        if (p.id === k.id) { k.heals = (k.heals || 0) + 1; if (k.hp < k.max) k.hp++; changed = true; continue; }
+        k.hp--; k.hits = (k.hits || 0) + 1; k.by = p.id; changed = true;
+        if (k.hp <= 0) { evs.push({ text: `👑 ${p.avatar} ${p.name} took the crown!`, target: k.id }); k = { id: p.id, hp: maxHp, max: maxHp, since: now, hits: 0, heals: 0, by: null, crowns: (K?.crowns || 0) + 1 }; }
+      }
+    });
+    const jobs = [];
+    if (changed) jobs.push(api.update(P, { king: k }));
+    evs.forEach(e => jobs.push(api.push(`${P}/events`, typeof e === 'string' ? { t: now, text: e, kind: 'king' } : { t: now, text: e.text, target: e.target, kind: 'king' })));
+    if (k && now - kingPay >= 1000) { kingPay = now; jobs.push(api.transaction(`${P}/players/${k.id}/score`, sc => (sc || 0) + KING_PTS)); }
+    if (jobs.length) { kingBusy = true; Promise.all(jobs).catch(e => console.error(e)).finally(() => { kingBusy = false; }); }
+  }
+  // ----- 🎣 Câu cá: máy cô bật FRENZY (×2) thỉnh thoảng -----
+  function fishTick() {
+    if (fishBusy || ending) return;
+    const F = game.fish, now = api.now(), rnd = () => FRENZY[0] + Math.random() * (FRENZY[1] - FRENZY[0]);
+    let job = null;
+    if (!F) job = () => api.update(P, { fish: { next: now + rnd(), until: 0 } });
+    else if (now >= F.next) job = () => Promise.all([api.update(P, { fish: { until: now + FRENZY_LEN, next: now + FRENZY_LEN + rnd() } }), api.push(`${P}/events`, { t: now, text: '🌟 FISH FRENZY! Every catch ×2 for 15 seconds!', kind: 'big' })]);
+    if (job) { fishBusy = true; Promise.resolve(job()).catch(e => console.error(e)).finally(() => { fishBusy = false; }); }
+  }
+  // ----- 🗺️ Chiếm đất: duyệt yêu cầu players/x/claim, điểm = số ô -----
+  function landTick() {
+    if (landBusy || ending) return;
+    const L = game.land, list = playersOf(game), now = api.now();
+    if (!L) {
+      const tgt = Math.max(48, Math.min(160, list.length * 8)), cw = Math.round(Math.sqrt(tgt * 1.7)), ch = Math.ceil(tgt / cw);
+      landBusy = true; api.update(P, { land: { cw, ch } }).finally(() => { landBusy = false; }); return;
+    }
+    if (!landSeen) { landSeen = {}; if (now - (game.startedAt || now) > 3000) list.forEach(p => { if (p.claim) landSeen[p.id] = p.claim.n; }); }
+    const C = landCells(L), u = {}, evs = [];
+    let any = false;
+    list.forEach(p => {
+      const c = p.claim; if (!c || landSeen[p.id] === c.n) return; landSeen[p.id] = c.n;
+      const i = +c.i; if (!(i >= 0 && i < L.cw * L.ch)) return;
+      const cur = C[i]; if (cur && (cur.o === p.id || now - (cur.t || 0) < LAND_SHIELD)) return;
+      C[i] = { o: p.id, t: now }; u[`land/c/${i}`] = C[i]; any = true;
+      if (cur) evs.push({ text: `⚔️ ${p.avatar} ${p.name} took a square from ${nmOf(list, cur.o)}!`, target: cur.o });
+    });
+    if (!any) return;
+    const cnt = {}; list.forEach(p => { cnt[p.id] = 0; }); Object.values(C).forEach(v => { if (cnt[v.o] !== undefined) cnt[v.o]++; });
+    list.forEach(p => { if (p.score !== cnt[p.id]) u[`players/${p.id}/score`] = cnt[p.id]; });
+    landBusy = true;
+    api.update(P, u).then(() => Promise.all(evs.slice(0, 2).map(e => api.push(`${P}/events`, { t: now, text: e.text, target: e.target, kind: 'steal' })))).catch(e => console.error(e)).finally(() => { landBusy = false; });
+  }
   function resultOf() {
     const md = modeOf(), list = playersOf(game);
+    if (md === 'duel') { const D = game.duel, a = list.filter(p => !D?.out?.[p.id]).sort((x, y) => y.score - x.score); return { kind: 'duel', champ: a[0]?.id || null, time: true }; }
+    if (md === 'king') return { kind: 'king', king: game.king?.id || null };
     if (md === 'lava') { const L = lavaInfo(game, list); return { kind: 'lava', win: L.tower > L.lava, h: L.tower }; }
     if (md === 'boss') { const bi = bossInfo(game, list); return bi && { kind: 'boss', win: bi.done, lvl: Math.min(bi.lvl, bi.n), n: bi.n, left: bi.hp }; }
     if (md === 'tug') { const T = tugInfo(game, list); return { kind: 'tug', team: T.rope > 0 ? 0 : T.rope < 0 ? 1 : -1 }; }
@@ -898,7 +1092,11 @@ function hostGame(pin) {
     if (modeOf() === 'boss') bossTick();
     if (modeOf() === 'draw') { drTick(); drShow(playersOf(game)); }
     if (modeOf() === 'lava') lavaTick();
-    if (modeOf() === 'survival' && game.round) {
+    if (modeOf() === 'duel') duTick();
+    if (modeOf() === 'king') kingTick();
+    if (modeOf() === 'fish') fishTick();
+    if (modeOf() === 'land') landTick();
+    if ((modeOf() === 'survival' || modeOf() === 'duel') && game.round) {
       const r = $('#svtime');
       if (r) { const l = game.round.state === 'q' ? game.round.endsAt - api.now() : 0; r.textContent = game.round.state === 'q' ? Math.max(0, Math.ceil(l / 1000)) : ''; r.classList.toggle('hurry', l < 4000); }
     }
@@ -934,9 +1132,9 @@ function hostGame(pin) {
         if (!ps.length) return toast('No players yet');
         if (NEED2.includes(md) && ps.length < 2) return toast(`${MODES[md]} needs at least 2 players`);
         if (game.deck && !deckH) return toast('Loading questions… try again');
-        const u = { status: 'playing', endsAt: api.now() + game.duration * 1000, startedAt: api.now(), round: null, boss: null, bomb: null, result: null, tugWin: null, lava: null };
-        ps.forEach(p => { u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null; });
-        lavaH = null; drUsed = new Set();
+        const u = { status: 'playing', endsAt: api.now() + game.duration * 1000, startedAt: api.now(), round: null, boss: null, bomb: null, result: null, tugWin: null, lava: null, duel: null, king: null, fish: null, land: null };
+        ps.forEach(p => { u[`players/${p.id}/act`] = 0; u[`players/${p.id}/claim`] = null; u[`players/${p.id}/fishc`] = null; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null; });
+        lavaH = null; drUsed = new Set(); kingSeen = null; landSeen = null;
         if (md === 'boss') {
           const tot = ps.length * (game.duration / 60) * BOSS_RATE;
           u.boss = { lvl: 0, base: 0, hps: [0.25, 0.33, 0.42].map(f => Math.max(50, Math.round((tot * f) / 10) * 10)) };
@@ -962,7 +1160,7 @@ function hostGame(pin) {
       };
     } else if (view === 'playing') {
       lastEv = null; lastSec = null; evReady = false;
-      music(['boss', 'bomb', 'tug', 'lava', 'draw'].includes(modeOf()) ? modeOf() : 'game');
+      music(['boss', 'bomb', 'tug', 'lava', 'draw', 'duel', 'king', 'fish', 'land'].includes(modeOf()) ? modeOf() : 'game');
       if (from === 'lobby') sfx('start');
       svShown = ''; drShown = ''; drPad = null;
       const md = modeOf();
@@ -975,6 +1173,10 @@ function hostGame(pin) {
             : md === 'boss' ? '<div id="boss" class="scene"></div><div class="sub">Right answer = hit the boss ⚔️ · 3 in a row = CRIT · Wrong = the boss heals 💚</div>'
             : md === 'bomb' ? '<div id="bomb" class="scene"></div><div class="sub">Got the 💣? Answer right to pass it! Nobody knows when it goes BOOM…</div>'
             : md === 'tug' ? '<div id="tug" class="scene"></div><div class="sub">Pull the 🚩 past your team’s line to win!</div>'
+            : md === 'duel' ? '<div class="duelhost"><div id="dstage" class="dstage"></div><div class="duelgrid"><div id="svq" class="svq"></div><div><div id="dmatches" class="dmatches"></div><div id="dfans" class="dfans"></div></div></div></div>'
+            : md === 'king' ? '<div id="king" class="scene"></div><div class="sub">Right answer = hit the King ⚔️ · Last hit takes the crown 👑 · The King gets +3 every second</div>'
+            : md === 'fish' ? '<div id="fish" class="scene"></div><div class="sub">Right answer = cast your rod 🎣 · Biggest total weight wins · 🌟 FRENZY = ×2</div>'
+            : md === 'land' ? '<div id="land" class="scene"></div><div class="sub">Right answer = take 1 square next to your land 🚩 · New squares have a 🛡️ for 10 s</div>'
             : md === 'lava' ? '<div id="lava" class="scene"></div><div class="sub">Right answer = +1 🧱 · 3 in a row = +2 · Wrong = the lava jumps 🌋</div>'
             : md === 'draw' ? `<div class="drawhost"><div class="dmain"><div id="dhead" class="dhead"></div><div id="dhint" class="dhint"></div><div class="easel"><canvas id="dcv"></canvas><div id="dreveal" class="dreveal" hidden></div></div></div><div id="dpl" class="dpl"></div></div>`
             : '<div id="board" class="board"></div>'}
@@ -1013,8 +1215,9 @@ function hostGame(pin) {
       };
       const restart = review => {
         const ps = playersOf(game), all = classMiss(ps).map(([k]) => k);
-        const u = { status: 'lobby', endsAt: null, startedAt: null, events: null, round: null, mode: nextMode, review: review || null, reviewAll: review ? all : null, boss: null, bomb: null, result: null, tugWin: null, lava: null };
+        const u = { status: 'lobby', endsAt: null, startedAt: null, events: null, round: null, mode: nextMode, review: review || null, reviewAll: review ? all : null, boss: null, bomb: null, result: null, tugWin: null, lava: null, duel: null, king: null, fish: null, land: null };
         ps.forEach(p => {
+          u[`players/${p.id}/act`] = 0; u[`players/${p.id}/claim`] = null; u[`players/${p.id}/fishc`] = null;
           u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null;
           u[`players/${p.id}/score`] = 0; u[`players/${p.id}/right`] = 0; u[`players/${p.id}/wrong`] = 0; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null;
           u[`players/${p.id}/redo`] = review && missKeys(p).length ? missKeys(p) : null; u[`players/${p.id}/miss`] = null;
@@ -1091,6 +1294,10 @@ function hostGame(pin) {
         renderBoss($('#boss'), game, list);
       } else if (md === 'bomb') renderBomb($('#bomb'), game, list);
       else if (md === 'lava') renderLava($('#lava'), game, list);
+      else if (md === 'duel') duShow(list);
+      else if (md === 'king') sceneOf($('#king'), KingHill)?.update(list, game.king, game.result);
+      else if (md === 'fish') sceneOf($('#fish'), FishLake)?.update(list, game.fish, api.now());
+      else if (md === 'land') sceneOf($('#land'), LandMap)?.update(list, game.land, api.now());
       else if (md === 'draw') drShow(list);
       else if (md === 'tug') {
         renderTug($('#tug'), game, list);
@@ -1199,13 +1406,14 @@ function playerGame(pin) {
     const st = status();
     if (st !== view) { const from = view; view = st; build(from); update(); }
     const t = $('#ptimer');
-    if (t && modeOf() === 'survival' && game.round) {
+    if (t && ['survival', 'duel'].includes(modeOf()) && game.round) {
       const l = game.round.state === 'q' ? game.round.endsAt - api.now() : 0;
       t.textContent = game.round.state === 'q' ? '⚡ ' + Math.max(0, Math.ceil(l / 1000)) + 's' : '⚡'; t.classList.toggle('hurry', l > 0 && l < 4000);
     } else if (t && modeOf() === 'draw' && game.round) {
       const l = game.round.state === 'draw' ? game.round.endsAt - api.now() : 0;
       t.textContent = '🎨 ' + (l > 0 ? Math.ceil(l / 1000) + 's' : '⭐'); t.classList.toggle('hurry', l > 0 && l < 10000);
     } else if (t && game.endsAt) { const left = game.endsAt - api.now(); t.textContent = '⏱️ ' + fmtTime(left); t.classList.toggle('hurry', left < 30000); }
+    if (view === 'playing' && modeOf() === 'fish') stripRender(playersOf(game));
     if (view === 'playing' && modeOf() === 'draw') {
       if (dState?.cur) dState.flush(dState.cur);
       const R = game.round, w = R && deck?.words[R.wi], h = $('#dhint');
@@ -1266,7 +1474,7 @@ function playerGame(pin) {
         <div id="stage" class="stage"></div>
         <div class="mini"><div id="board" class="board"></div></div>`;
       controls(false, $('.pbar'));
-      if (!['survival', 'draw'].includes(modeOf())) nextQuestion();
+      if (!['survival', 'draw', 'duel'].includes(modeOf())) nextQuestion();
     } else if (view === 'timeup') {
       setTheme(null);
       if (from === 'playing') sfx('timeup');
@@ -1318,7 +1526,7 @@ function playerGame(pin) {
       renderBoard($('#board'), list, me, view === 'playing' ? 44 : 58);
       const i = list.findIndex(p => p.id === me);
       if ($('#prank')) $('#prank').textContent = medal(i);
-      if (view === 'playing' && modeOf() === 'survival') svRender();
+      if (view === 'playing' && ['survival', 'duel'].includes(modeOf())) svRender();
       if (view === 'playing' && modeOf() === 'draw') drawRender(list);
       if (view === 'playing' && modeOf() === 'race') renderRace($('#ptrack'), list, me, true);
       if (view === 'playing' && STRIP.includes(modeOf())) stripRender(list);
@@ -1326,7 +1534,7 @@ function playerGame(pin) {
       if (ps) {
         const sc = list[i]?.score || 0;
         const t = modeOf() === 'race' ? `🚢 ${sc}/${GOAL}` : modeOf() === 'survival' ? heartsHtml(list[i]?.hearts ?? HEARTS)
-          : ({ boss: '⚔️ ', tug: '💪 ', bomb: '🪙 ', lava: '🧱 ', draw: '🎨 ' }[modeOf()] || '💰 ') + sc;
+          : ({ boss: '⚔️ ', tug: '💪 ', bomb: '🪙 ', lava: '🧱 ', draw: '🎨 ', duel: '⚔️ ', king: '👑 ', fish: '🐟 ', land: '🚩 ' }[modeOf()] || '💰 ') + sc + (modeOf() === 'fish' ? ' lb' : '');
         if (ps.textContent !== t) { ps.textContent = t; ps.classList.remove('bump'); void ps.offsetWidth; ps.classList.add('bump'); }
       }
     }
@@ -1408,7 +1616,7 @@ function playerGame(pin) {
     sfx(ok ? 'correct' : 'wrong');
     const md = modeOf(), race = md === 'race', fast = STRIP.includes(md);
     if (ok) {
-      const go = { race: raceStep, boss: bossHit, tug: tugPull, bomb: bombRight, lava: lavaBuild }[md] || showChests;
+      const go = { race: raceStep, boss: bossHit, tug: tugPull, bomb: bombRight, lava: lavaBuild, king: kingHit, fish: fishCast, land: landClaim }[md] || showChests;
       setTimeout(() => { if (phase === 'answered' && $('#stage') === stage) go(); }, fast ? 350 : 650);
     } else {
       streak = 0;
@@ -1418,6 +1626,8 @@ function playerGame(pin) {
         : md === 'boss' ? `<div class="sub">💚 The boss heals +${BOSS_HEAL}!</div>`
         : md === 'tug' ? '<div class="anchor"><span>😵</span> You slipped! Wait…<i><b style="animation-duration:2s"></b></i></div>'
         : md === 'lava' ? '<div class="sub">🌋 The lava jumps up!</div>'
+        : md === 'fish' ? '<div class="sub">🐟 The fish got away…</div>'
+        : md === 'king' && game.king?.id === me ? '<div class="sub">👑 Careful, King! No shield this time.</div>' : md === 'land' ? '<div class="sub">🗺️ No square this time.</div>'
         : holder ? '<div class="sub">💣 Quick! Try the next one!</div>' : '';
       after.innerHTML = `<div class="msg bad">❌ Oops! The answer is: ${Q.answer}${extra}</div>`;
       if (race || md === 'tug') replay(stage, 'rock');
@@ -1450,6 +1660,68 @@ function playerGame(pin) {
     sfx('hit');
     await changeScore(s => s + n);
     autoNext(stage, 600);
+  }
+  // ----- 👑 Vua: đúng → đánh vua (vua thì hồi máu) -----
+  async function kingHit() {
+    phase = 'hit';
+    const K = game.king, stage = $('#stage'), mine = K?.id === me, kp = K && playersOf(game).find(p => p.id === K.id);
+    stage.innerHTML = mine ? `<div class="hitfx king"><span><img class="hfimg" src="${artUrl('crown')}" alt="👑"></span><b>+1 ❤️ Shield!</b><small>You are the King · +${KING_PTS}/second</small></div>`
+      : !K ? `<div class="hitfx king"><span>🏃‍♂️👑</span><b>Run to the throne!</b><small>+10</small></div>`
+      : `<div class="hitfx"><span><img class="hfimg" src="${artUrl('sk' + (Math.max(0, byJoin(playersOf(game)).findIndex(p => p.id === me)) % 4))}" alt="⚔️"></span><b>HIT the King! +10</b><small>${kp ? esc(who(kp)) : ''} ❤️ ${Math.max(0, (K.hp || 1) - 1)}</small></div>`;
+    sfx(mine ? 'magic' : 'hit');
+    await api.transaction(MY, p => { if (p === null) return null; if (!p.name) return; p.score = (p.score || 0) + 10; p.act = (p.act || 0) + 1; return p; });
+    autoNext(stage, 650);
+  }
+  // ----- 🎣 Câu cá: đúng → quăng cần, bắt được cá ngẫu nhiên (cân nặng = điểm) -----
+  const rollFish = () => { let r = Math.random() * FISH.reduce((t, x) => t + x.w, 0); for (const x of FISH) if ((r -= x.w) < 0) return x; return FISH[0]; };
+  async function fishCast() {
+    phase = 'hit'; streak++;
+    const stage = $('#stage'), frenzy = api.now() < (game.fish?.until || 0), lucky = streak % 3 === 0;
+    let fx = rollFish(); if (lucky) { const b = rollFish(); if (b.lb[1] > fx.lb[1]) fx = b; }
+    let lb = fx.lb[0] + Math.floor(Math.random() * (fx.lb[1] - fx.lb[0] + 1)); if (frenzy) lb *= 2;
+    stage.innerHTML = '<div class="hitfx fishcast"><span>🎣</span><b>Casting…</b></div>';
+    sfx('click');
+    await new Promise(r => setTimeout(r, 650));
+    if ($('#stage') !== stage) return;
+    const big = lb >= 60 || fx.id === 'gold';
+    stage.innerHTML = `<div class="hitfx fishgot ${big ? 'big' : ''} ${lb ? '' : 'junk'}"><span><img class="hfimg" src="${artUrl('fish-' + fx.id)}" alt="🐟"></span><b>${fx.name}${lb ? ` · ${lb} lb` : ''}</b><small>${lb ? `+${lb}${frenzy ? ' 🌟 FRENZY ×2' : ''}${lucky ? ' · 🔥 Lucky cast!' : ''}` : 'Oops! 0 lb 😅'}</small></div>`;
+    sfx(big ? 'jackpot' : lb ? 'coin' : 'wrong');
+    await Promise.all([changeScore(s => s + lb), api.update(MY, { fishc: { id: fx.id, lb, t: api.now() } })]);
+    if (big) feed(`🎣 ${who(myInfo())} caught a ${fx.name} (${lb} lb)!`, null, 'big');
+    autoNext(stage, big ? 1300 : 900);
+  }
+  // ----- 🗺️ Chiếm đất: đúng → chọn 1 ô (3 câu liền = 2 ô) -----
+  async function landClaim() {
+    streak++;
+    const stage = $('#stage');
+    let left = streak % 3 === 0 ? 2 : 1;
+    const pick = msg => {
+      const L = game.land; if (!L || $('#stage') !== stage) return nextQuestion();
+      phase = 'target';
+      const now = api.now(), C = landCells(L), col = landColors(playersOf(game)), opt = landOptions(L, me, now), N = L.cw * L.ch;
+      stage.innerHTML = `<div class="msg good">${msg || '✅ Correct!'} Tap a <b>glowing</b> square to take it${left > 1 ? ' (2 squares!)' : ''} 👇</div>
+        <div class="lmap" style="--cw:${L.cw}">${Array.from({ length: N }, (_, i) => { const c = C[i], sh = c && now - (c.t || 0) < LAND_SHIELD; return `<button class="lc ${opt.has(i) ? 'ok' : ''} ${c?.o === me ? 'mine' : ''} ${sh ? 'sh' : ''}" data-i="${i}" style="${c ? `background:${col[c.o] || '#999'}` : ''}" ${opt.has(i) ? '' : 'disabled'}></button>`; }).join('')}</div>`;
+      sfx('chests');
+      stage.querySelectorAll('.lc.ok').forEach(b => b.onclick = async () => {
+        if (phase !== 'target') return;
+        phase = 'hit';
+        const i = +b.dataset.i;
+        b.classList.add('pick');
+        sfx('click');
+        await api.update(MY, { claim: { i, n: api.now() + Math.random() } });
+        const t0 = api.now();
+        while (api.now() - t0 < 2500 && game.land?.c?.[i]?.o !== me) await new Promise(r => setTimeout(r, 150));
+        if ($('#stage') !== stage) return;
+        if (game.land?.c?.[i]?.o === me) {
+          left--; sfx('coin');
+          if (left > 0) return pick('🚩 Got it! One more:');
+          stage.innerHTML = '<div class="hitfx land"><span>🚩</span><b>Square taken!</b></div>';
+          return autoNext(stage, 500);
+        }
+        pick('😮 Someone was faster!');
+      });
+    };
+    pick();
   }
   async function bombRight() {
     const B = game.bomb, stage = $('#stage');
@@ -1513,6 +1785,31 @@ function playerGame(pin) {
       hot = gap < 6 && !game.result;
       const pct = Math.max(4, Math.min(100, (gap / 20) * 100));
       h = `<span class="lt">🧱 <b>${L.tower}</b></span><div class="lgap ${hot ? 'danger' : ''}"><div style="width:${pct}%"></div><span>${game.result?.kind === 'lava' ? (game.result.win ? '🏆 Safe!' : '🌋 Melted!') : hot ? '⚠️ DANGER! Answer fast!' : '🧱 Tower vs 🌋 Lava'}</span></div><span class="ll">🌋 <b>${lv}</b></span>`;
+    } else if (md === 'duel') {
+      const D = game.duel, R = game.round, pr = duPairs(D).find(x => x.includes(me)), w = D?.w || {};
+      const opp = pr && list.find(p => p.id === (pr[0] === me ? pr[1] : pr[0]));
+      const dots = id => '●'.repeat(Math.min(DU_WIN, w[id] || 0)) + '○'.repeat(Math.max(0, DU_WIN - (w[id] || 0)));
+      if (game.result?.kind === 'duel') h = `<b>${game.result.champ === me ? '🏆 YOU are the CHAMPION!' : '🏁 Tournament over!'}</b>`;
+      else if (!D) h = '<b>⚔️ Finding your rival…</b>';
+      else if (D.out?.[me]) h = '<b>💥 You’re out</b><small>Answer right = +10 fan points 👀</small>';
+      else if (!pr) h = '<b>⏳ Wait for the next round…</b>';
+      else if (!opp) h = '<b>✅ Lucky bye!</b><small>You go to the next round</small>';
+      else { const done = (w[me] || 0) >= DU_WIN; h = `<span class="dme">YOU <i>${dots(me)}</i></span><b class="dvs">VS</b><span class="dop">${opp.avatar} ${esc(opp.name)} <i>${dots(opp.id)}</i></span><small>${done ? '✅ You won! Wait for the next round' : `${duStage(duPairs(D).flat().filter(Boolean).length)} · first to ${DU_WIN}`}</small>`; }
+      hot = R?.state === 'q' && !!opp && !D.out?.[me];
+    } else if (md === 'king') {
+      const K = game.king, kp = K && list.find(p => p.id === K.id), mine = K?.id === me;
+      const hearts = K ? '❤️'.repeat(Math.max(0, K.hp)) + '🤍'.repeat(Math.max(0, K.max - K.hp)) : '';
+      h = !K ? '<b>👑 No King yet! Answer right to take the throne!</b>'
+        : mine ? `<b>👑 YOU are the King!</b><span class="khp">${hearts}</span><small>+${KING_PTS}/s · answer right = +1 ❤️</small>`
+        : `<span class="kav">👑 ${kp ? kp.avatar : ''}</span><b>${kp ? esc(kp.name) : '…'}</b><span class="khp">${hearts}</span><small>Answer right = hit!</small>`;
+      hot = mine && K.hp <= 2;
+    } else if (md === 'fish') {
+      const F = game.fish, fr = api.now() < (F?.until || 0), best = list.reduce((b, p) => (p.fishc && (!b || p.fishc.lb > b.fishc.lb) ? p : b), null);
+      h = fr ? '<b class="frz">🌟 FISH FRENZY! Every catch ×2!</b>' : `<b>🎣 Catch the heaviest fish!</b>${best && best.fishc.lb ? `<small>Last big catch: ${esc(best.name)} ${best.fishc.lb} lb</small>` : ''}`;
+      hot = fr;
+    } else if (md === 'land') {
+      const L = game.land, C = landCells(L), mine = Object.values(C).filter(c => c.o === me).length, N = L ? L.cw * L.ch : 0, free = N - Object.keys(C).length;
+      h = `<span class="lsw" style="background:${landColors(list)[me] || '#999'}"></span><b>🚩 ${mine} squares</b><small>${free > 0 ? `${free} empty left` : 'Map full: steal from others!'}</small>`;
     } else if (md === 'tug') {
       const T = tugInfo(game, list), t = TEAMS[myInfo().team];
       h = `<span class="tme" style="background:${t?.c || '#999'}">${t ? t.e + ' ' + t.name : '…'}</span><div class="srope"><i class="z0"></i><i class="z1"></i><span class="sflag" style="left:${50 - T.pos * 30}%">🚩</span></div><b>${TEAMS[0].e}${T.s[0]} : ${T.s[1]}${TEAMS[1].e}</b>`;
@@ -1671,7 +1968,7 @@ function playerGame(pin) {
     if (key === svKey) return;
     const prev = svKey; svKey = key;
     if (!R) { stage.innerHTML = '<div class="msg">⚡ Get ready… the first question is coming!</div>'; return; }
-    const out = m.hearts <= 0;
+    const duel = modeOf() === 'duel', out = !duel && m.hearts <= 0;
     if (R.state === 'q') {
       if (out) { stage.innerHTML = `<div class="msg bad">💀 You’re out! Watch the screen and answer in your head 😉</div><div class="qcard">${R.prompt}</div>`; return; }
       if (answered) { stage.innerHTML = `<div class="msg good">🔒 Locked in! Wait for the others…</div><div class="qcard">${R.prompt}</div>`; return; }
@@ -1687,6 +1984,16 @@ function playerGame(pin) {
       });
     } else {
       const mine = m.ans && m.ans.n === R.n ? m.ans.i : -1, lost = (R.lost || []).includes(me);
+      if (duel) {
+        const r = (R.res || {})[me], good = mine === R.ok;
+        const t = { win: '✅ You won this bout! +5', match: `🏅 You won the match! +${DU_MATCH}`, lose: good ? '⚡ Correct, but your rival was faster!' : '❌ Your rival won this bout!', out: '💥 You’re out! Keep answering for fan points (+10)', tie: '🤝 Tie! Next question decides…' }[r] || (good ? '✅ Correct! +10' : mine < 0 ? '⏰ Too slow!' : '❌ Wrong!');
+        stage.innerHTML = `
+        <div class="qcard">${R.prompt}</div>
+        <div class="answers">${R.opts.map((o, i) => `<div class="ans ${i === R.ok ? 'right' : i === mine ? 'wrong' : 'dim'}" style="--c:${COLORS[i]}"><span class="shape">${SHAPES[i]}</span><span>${o}</span></div>`).join('')}</div>
+        <div class="msg ${['lose', 'out'].includes(r) || (!r && !good) ? 'bad' : 'good'}">${t}</div>`;
+        if (!prev.startsWith(R.n + 'reveal')) sfx(r === 'match' ? 'jackpot' : ['lose', 'out'].includes(r) ? 'robbed' : good ? 'correct' : 'wrong');
+        return;
+      }
       stage.innerHTML = `
         <div class="qcard">${R.prompt}</div>
         <div class="answers">${R.opts.map((o, i) => `<div class="ans ${i === R.ok ? 'right' : i === mine ? 'wrong' : 'dim'}" style="--c:${COLORS[i]}"><span class="shape">${SHAPES[i]}</span><span>${o}</span></div>`).join('')}</div>
