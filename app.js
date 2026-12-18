@@ -1012,7 +1012,7 @@ function hostGame(pin) {
     const left = R?.state === 'draw' ? Math.max(0, R.endsAt - now) : 0;
     $('#dhead').innerHTML = !R ? '🎨 Get ready…' : `<span>🎨 ${d ? d.avatar + ' <b>' + esc(d.name) + '</b>' : '…'} is drawing</span><span class="dtime ${left < 10000 && left ? 'hurry' : ''}">${R.state === 'draw' ? '⏱️ ' + Math.ceil(left / 1000) : '⭐'}</span>`;
     if (w) $('#dhint').innerHTML = drawHint(w, R, now, R.state === 'reveal');
-    $('#dpl').innerHTML = list.map(p => `<div class="dp ${R && p.id === R.drawer ? 'art' : ''} ${R && p.gd && p.gd.n === R.n ? 'got' : ''} ${p.online ? '' : 'off'}"><span>${p.avatar}</span><b>${esc(p.name)}</b><i>${R && p.id === R.drawer ? '🎨' : R && p.gd && p.gd.n === R.n ? '✅' : ''}</i><em>${p.score}</em></div>`).join('');
+    $('#dpl').innerHTML = list.map(p => `<div class="dp ${R && p.id === R.drawer ? 'art' : ''} ${R && p.gd && p.gd.n === R.n ? 'got' : ''} ${p.online ? '' : 'off'}">${avImg(p.avatar, 'dpav')}<b>${esc(p.name)}</b><i>${R && p.id === R.drawer ? '🎨' : R && p.gd && p.gd.n === R.n ? '✅' : ''}</i><em>${p.score}</em></div>`).join('');
   }
   // ----- 🌋 Dung nham: máy cô tính mực dung nham (dâng nhanh dần theo số em + câu sai), lưu mỗi giây -----
   function lavaTick() {
