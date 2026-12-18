@@ -186,3 +186,8 @@ body.defmode .hplay > .sub, body.defmode .htitle { color: #fff; text-shadow: 0 2
 .bsub { font-size: .8rem; font-weight: 800; color: #8a5a2b; margin: 2px 2px 4px; }
 .ucard.spell .spe { font-size: 2.3rem; line-height: 1.1; }
 .mpow { font-family: 'Lilita One', sans-serif; color: #b91c1c; }
+.upbox { flex-wrap: wrap; }
+.upbox > div { min-width: 160px; }
+.upbox .upb { flex: 1 1 100%; font-size: 1.1rem; }
+.upbox .upb br { display: none; }
+.upbox .upb::before { content: ''; }
