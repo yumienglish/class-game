@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to play – Yumi Treasure Quiz</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>❓</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<!-- Hướng dẫn cách chơi + luật cho học sinh (chiếu trước khi vào game). Clip quay từ game thật (bản demo) bằng rec.cjs → guide/*.mp4 -->
+<style>
+:root { --ink: #3b2412; --sand: #fff6e3; --gold: #ffb627; --coral: #ff7a93; --sea: #2fb59c; --sky: #7b8cff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0e4a5c url(art/home-bg.webp) center/cover fixed; font-family: Nunito, system-ui, sans-serif; color: var(--ink); overflow: hidden; }
+#top { position: fixed; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 14px; z-index: 50; background: #fff8ecdd; border-bottom: 3px solid #e9c98f; }
+#top .nav { all: unset; cursor: pointer; font: 28px/1 'Lilita One'; width: 44px; height: 38px; border-radius: 12px; background: var(--gold); color: #fff; text-align: center; line-height: 38px; box-shadow: 0 3px 0 #c98400; }
+#top .nav:active { transform: translateY(2px); box-shadow: none; }
+#top #cnt { font: 20px 'Lilita One'; min-width: 64px; text-align: center; }
+#top .ttl { font: 20px 'Lilita One'; flex: 1; text-align: center; color: #8a4b12; }
+#top a.play { font: 18px 'Lilita One'; text-decoration: none; color: #fff; background: var(--sea); padding: 6px 14px; border-radius: 12px; box-shadow: 0 3px 0 #1d7f6c; }
+#dots { display: flex; gap: 5px; }
+#dots i { width: 11px; height: 11px; border-radius: 50%; background: #e7d3ad; cursor: pointer; }
+#dots i.on { background: var(--coral); transform: scale(1.25); }
+#wrap { position: fixed; top: 52px; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; }
+#stage { width: 1280px; height: 720px; position: relative; transform-origin: center center; flex: none; }
+.slide { position: absolute; inset: 0; background: var(--sand); border: 6px solid #8a5a2b; border-radius: 34px; box-shadow: 0 14px 0 #5c3a1a, 0 30px 60px #0006; padding: 34px 48px; display: none; overflow: hidden; }
+.slide.on { display: flex; flex-direction: column; animation: pop .35s ease-out; }
+@keyframes pop { from { transform: scale(.96); opacity: 0; } }
+h1 { font: 64px/1.05 'Lilita One'; margin: 0 0 6px; color: #b45309; text-shadow: 0 4px 0 #fde68a; }
+h2 { font: 50px/1.1 'Lilita One'; margin: 0 0 18px; color: #7c2d12; }
+h2 small { font: 800 26px Nunito; color: #a16207; display: block; margin-top: 4px; }
+.tag { display: inline-block; font: 22px 'Lilita One'; color: #fff; background: var(--coral); border-radius: 99px; padding: 4px 16px; margin-bottom: 8px; align-self: flex-start; }
+.tag.g { background: var(--sea); } .tag.b { background: var(--sky); } .tag.o { background: #f59e0b; }
+.row { display: flex; gap: 40px; align-items: center; flex: 1; min-height: 0; }
+.col { flex: 1; min-width: 0; }
+.phone { flex: none; height: 600px; aspect-ratio: 390/844; border-radius: 36px; border: 12px solid #1f2937; background: #000; overflow: hidden; box-shadow: 0 10px 0 #0003; }
+.phone video { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.wide { border-radius: 22px; border: 8px solid #5c3a1a; overflow: hidden; background: #000; box-shadow: 0 8px 0 #0003; }
+.wide video { width: 100%; display: block; }
+ol.steps, ul.big { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 16px; }
+.steps li, .big li { font: 900 34px/1.2 Nunito; display: flex; gap: 14px; align-items: center; opacity: 0; animation: in .45s ease-out forwards; }
+.slide.on .steps li:nth-child(1), .slide.on .big li:nth-child(1) { animation-delay: .2s; }
+.slide.on .steps li:nth-child(2), .slide.on .big li:nth-child(2) { animation-delay: .7s; }
+.slide.on .steps li:nth-child(3), .slide.on .big li:nth-child(3) { animation-delay: 1.2s; }
+.slide.on .steps li:nth-child(4), .slide.on .big li:nth-child(4) { animation-delay: 1.7s; }
+.slide.on .steps li:nth-child(5), .slide.on .big li:nth-child(5) { animation-delay: 2.2s; }
+@keyframes in { from { opacity: 0; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
+.steps li b.n { flex: none; width: 54px; height: 54px; border-radius: 50%; background: var(--gold); color: #fff; font: 32px/54px 'Lilita One'; text-align: center; box-shadow: 0 4px 0 #c98400; }
+.big li .ic { flex: none; font-size: 44px; width: 60px; text-align: center; }
+.big li img { height: 64px; flex: none; }
+.hl { background: #fde68a; padding: 0 8px; border-radius: 10px; }
+.red { color: #dc2626; } .grn { color: #059669; }
+.cards { display: flex; gap: 18px; }
+.card { flex: 1; background: #fff; border: 4px solid #f1d9a6; border-radius: 22px; padding: 12px; text-align: center; }
+.card img { height: 110px; display: block; margin: 0 auto 4px; }
+.card b { font: 24px 'Lilita One'; display: block; }
+.card span { font: 900 22px Nunito; color: #92400e; }
+.price { display: inline-block; background: #fff1c2; border: 2px solid #f59e0b; border-radius: 99px; padding: 0 12px; font: 900 22px Nunito; margin-top: 4px; }
+.arrow { font: 54px 'Lilita One'; color: #f59e0b; align-self: center; }
+.mons { display: flex; gap: 12px; flex-wrap: wrap; }
+.mon { background: #fff; border: 3px solid #f1d9a6; border-radius: 18px; padding: 6px 10px; display: flex; align-items: center; gap: 8px; font: 900 22px Nunito; }
+.mon img { height: 50px; }
+.cover { align-items: center; justify-content: center; text-align: center; background: #fff6e3 url(art/home-bg.webp) center/cover; }
+.cover .box { background: #fff8ecee; border: 5px solid #8a5a2b; border-radius: 30px; padding: 26px 50px; }
+.cover h1 { font-size: 96px; }
+.tiles { display: flex; gap: 26px; justify-content: center; margin-top: 18px; }
+.tiles img { height: 200px; border-radius: 26px; border: 5px solid #fff; box-shadow: 0 8px 0 #0003; }
+.mock { background: #fff; border: 5px solid #f1d9a6; border-radius: 26px; padding: 22px 28px; font: 900 30px/1.35 Nunito; text-align: center; }
+.mock .rec { color: #b45309; font: 38px 'Lilita One'; }
+.quiz { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; flex: 1; }
+.q { background: #fff; border: 5px solid #f1d9a6; border-radius: 26px; padding: 18px 24px; cursor: pointer; display: flex; flex-direction: column; justify-content: center; font: 900 32px/1.25 Nunito; transition: background .2s; }
+.q .a { display: none; margin-top: 10px; color: #047857; font: 34px/1.2 'Lilita One'; }
+.q.open { background: #ecfdf5; border-color: #34d399; }
+.q.open .a { display: block; animation: pop .3s; }
+.q .hint { font: 800 18px Nunito; color: #a8a29e; margin-top: 8px; }
+.q.open .hint { display: none; }
+.go { font: 110px 'Lilita One'; color: #f97316; text-shadow: 0 6px 0 #7c2d12, 0 0 30px #fff; animation: bob 1.2s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-14px) rotate(-2deg); } }
+.note { font: 800 22px Nunito; color: #a16207; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div id="top">
+  <button class="nav" id="prev" title="Back (←)">‹</button><span id="cnt"></span><button class="nav" id="next" title="Next (→ / Space)">›</button>
+  <div id="dots"></div>
+  <div class="ttl">❓ How to play</div>
+  <span id="penHere"></span>
+  <a class="play" href="./#host" title="Back to the game">▶ Game</a>
+</div>
+<div id="wrap"><div id="stage">
+
+<!-- 1 -->
+<section class="slide cover">
+  <div class="box">
+    <h1>How to play 🎮</h1>
+    <div style="font:900 34px Nunito;color:#92400e">Yumi Treasure Quiz – game rules</div>
+    <div class="tiles"><img src="art/mode-defend.webp" alt=""><img src="art/mode-shop.webp" alt=""></div>
+  </div>
+</section>
+
+<!-- 2 join -->
+<section class="slide">
+  <span class="tag b">Start</span>
+  <div class="row">
+    <div class="col">
+      <h2>Join the game 📱</h2>
+      <ol class="steps">
+        <li><b class="n">1</b>Open the link</li>
+        <li><b class="n">2</b>Type the <span class="hl">PIN</span> on the big screen</li>
+        <li><b class="n">3</b>Type your <span class="hl">name</span> – the SAME name every time!</li>
+        <li><b class="n">4</b>Pick an animal → <b>Join</b></li>
+      </ol>
+    </div>
+    <div class="phone"><video src="guide/g-join.mp4" muted loop playsinline></video></div>
+  </div>
+</section>
+
+<!-- 3 right > fast -->
+<section class="slide">
+  <span class="tag">Rule 1</span>
+  <div class="row">
+    <div class="col">
+      <h2>Right is better than fast 🎯</h2>
+      <ul class="big">
+        <li><span class="ic">🐢</span>Read the question carefully.</li>
+        <li><span class="ic">❌</span><span>Wrong = <span class="red">wait 4 seconds</span>.<br>2 wrong in a row = <span class="red">7 seconds</span>.</span></li>
+        <li><span class="ic">👀</span>Read the right answer while you wait!</li>
+        <li><span class="ic">🎯</span>Your % right is at the top.</li>
+      </ul>
+    </div>
+    <div class="phone"><video src="guide/g-wrong.mp4" muted loop playsinline></video></div>
+  </div>
+</section>
+
+<!-- 4 combo -->
+<section class="slide">
+  <span class="tag">Rule 2</span>
+  <div class="row">
+    <div class="col">
+      <h2>Combo 🔥</h2>
+      <ul class="big">
+        <li><span class="ic">✅✅✅</span><span>3 right in a row = <span class="hl">×2</span></span></li>
+        <li><span class="ic">🔥</span><span>6 right in a row = <span class="hl">×3</span></span></li>
+        <li><span class="ic">💔</span><span>1 wrong = back to <span class="red">×1</span></span></li>
+        <li><span class="ic">⭐</span><span>80% right or more at the end = <span class="grn">+20% bonus</span></span></li>
+      </ul>
+    </div>
+    <div class="phone"><video src="guide/g-right.mp4" muted loop playsinline></video></div>
+  </div>
+</section>
+
+<!-- 5 come back -->
+<section class="slide">
+  <span class="tag">Rule 3</span>
+  <div class="row">
+    <div class="col">
+      <h2>Missed words come back 🔁</h2>
+      <ul class="big">
+        <li><span class="ic">🔁</span><span>A wrong question <b>comes back</b> soon.</span></li>
+        <li><span class="ic">✍️</span><span>This time you <span class="hl">spell</span> it yourself!</span></li>
+        <li><span class="ic">📌</span><span>Words you missed <b>last time</b> come back too.</span></li>
+        <li><span class="ic">✅</span><span>Right again = you learned it!</span></li>
+      </ul>
+    </div>
+    <div class="phone"><video src="guide/g-spell.mp4" muted loop playsinline></video></div>
+  </div>
+</section>
+
+<!-- 6 beat yourself -->
+<section class="slide">
+  <span class="tag">Rule 4</span>
+  <h2>Beat YOUR record 🏆<small>Nobody is out. Everyone plays to the end.</small></h2>
+  <div class="row">
+    <div class="col">
+      <ul class="big">
+        <li><span class="ic">💪</span>Wrong answers? Keep going!</li>
+        <li><span class="ic">📈</span>At the end you see your % right.</li>
+        <li><span class="ic">🎉</span>Better than last time = NEW RECORD!</li>
+      </ul>
+    </div>
+    <div class="col">
+      <div class="mock">🎯 You were right <span class="rec">85%</span> of the time (17/20)<br>Your best before: <b>70%</b><br><span class="grn">🎉 NEW PERSONAL RECORD!<br>You beat yourself!</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 defense intro -->
+<section class="slide" style="background:#fff6e3 url(art/bg-defend.webp) center/cover">
+  <span class="tag g">🛡️ Monster Defense</span>
+  <div style="background:#fff8ecee;border-radius:26px;padding:18px 26px;align-self:flex-start;border:4px solid #8a5a2b">
+    <h2 style="margin:0">Protect your house! 🏠</h2>
+    <div style="font:900 30px Nunito">15 minutes · monsters come every 2 minutes</div>
+  </div>
+  <div style="flex:1;display:flex;align-items:flex-end;justify-content:space-between;padding:0 20px">
+    <img src="art/df-house.webp" style="height:250px" alt="">
+    <img src="art/df-archer.webp" style="height:200px" alt="">
+    <img src="art/df-stone.webp" style="height:120px" alt="">
+    <img src="art/mo-slime.webp" style="height:110px" alt="">
+    <img src="art/mo-goblin.webp" style="height:150px" alt="">
+    <img src="art/mo-boss.webp" style="height:300px" alt="">
+  </div>
+</section>
+
+<!-- 8 answer + build -->
+<section class="slide">
+  <span class="tag g">🛡️ Monster Defense</span>
+  <div class="row">
+    <div class="col">
+      <h2>Answer → 🪙 → Build 🔨</h2>
+      <ol class="steps">
+        <li><b class="n">1</b><span>📝 <b>Answer</b>: right = <span class="hl">+10 🪙</span></span></li>
+        <li><b class="n">2</b><span>🔨 <b>Build</b>: buy towers and walls</span></li>
+        <li><b class="n">3</b><span>More 🪙 = <b>stronger</b>!</span></li>
+      </ol>
+      <div class="cards" style="margin-top:22px">
+        <div class="card"><img src="art/df-archer.webp" alt=""><b>Archer</b><span class="price">🪙 40</span></div>
+        <div class="card"><img src="art/df-cannon.webp" alt=""><b>Cannon</b><span class="price">🪙 80</span></div>
+        <div class="card"><img src="art/df-magic.webp" alt=""><b>Magic</b><span class="price">🪙 150</span></div>
+      </div>
+    </div>
+    <div class="phone"><video src="guide/d-build.mp4" muted loop playsinline></video></div>
+  </div>
+</section>
+
+<!-- 9 towers vs walls -->
+<section class="slide">
+  <span class="tag g">🛡️ Monster Defense</span>
+  <h2>Towers shoot. Walls stop. 🏹🧱<small>Cheap things are weak – save your coins for strong ones!</small></h2>
+  <div class="cards">
+    <div class="card"><img src="art/df-archer.webp" alt=""><b>Archer tower</b><span>1 arrow · fast</span><br><span class="price">🪙 40</span></div>
+    <div class="card"><img src="art/df-cannon.webp" alt=""><b>Cannon tower</b><span>BOOM! hits a group</span><br><span class="price">🪙 80</span></div>
+    <div class="card"><img src="art/df-magic.webp" alt=""><b>Magic tower</b><span>very strong · far</span><br><span class="price">🪙 150</span></div>
+  </div>
+  <div class="cards" style="margin-top:18px">
+    <div class="card"><img src="art/df-wood.webp" alt=""><b>Wood fence</b><span>❤️ 30</span><br><span class="price">🪙 20</span></div>
+    <div class="card"><img src="art/df-stone.webp" alt=""><b>Stone wall</b><span>❤️ 80</span><br><span class="price">🪙 45</span></div>
+    <div class="card"><img src="art/df-iron.webp" alt=""><b>Iron wall</b><span>❤️ 200</span><br><span class="price">🪙 90</span></div>
+  </div>
+</section>
+
+<!-- 10 waves -->
+<section class="slide">
+  <span class="tag g">🛡️ Monster Defense</span>
+  <h2 style="margin-bottom:10px">Every 2 minutes: monsters! 👾<small>Each wave has MORE monsters – build fast!</small></h2>
+  <div class="wide" style="width:930px;flex:none;align-self:center"><video src="guide/d-wave.mp4" muted loop playsinline></video></div>
+  <div class="mons" style="margin-top:14px;justify-content:center;flex-wrap:nowrap;font-size:20px">
+    <div class="mon"><img src="art/mo-slime.webp" alt="">Slime</div>
+    <div class="mon"><img src="art/mo-goblin.webp" alt="">Goblin</div>
+    <div class="mon"><img src="art/mo-bat.webp" alt="">Bat <span class="red">flies over walls!</span></div>
+    <div class="mon"><img src="art/mo-mole.webp" alt="">Mole <span class="red">digs under walls!</span></div>
+    <div class="mon"><img src="art/mo-ogre.webp" alt="">Ogre</div>
+  </div>
+</section>
+
+<!-- 11 boss + repair -->
+<section class="slide">
+  <span class="tag g">🛡️ Monster Defense</span>
+  <h2 style="margin-bottom:10px">Last wave: the BOSS! 🐉</h2>
+  <div class="wide" style="width:930px;flex:none;align-self:center"><video src="guide/d-boss.mp4" muted loop playsinline></video></div>
+  <div class="mons" style="margin-top:14px;justify-content:center;font-size:26px">
+    <div class="mon">❤️ Monsters hit your house!</div>
+    <div class="mon">🔧 Repair: 🪙 25 = +40 ❤️</div>
+    <div class="mon">🏚️ House falls? Build again – <b>keep playing</b>!</div>
+  </div>
+</section>
+
+<!-- 12 shop intro -->
+<section class="slide">
+  <span class="tag o">🍨 Ice-cream Shop</span>
+  <h2>Run your ice-cream shop! 🍦<small>15 minutes · get the most 🪙 by making customers happy</small></h2>
+  <div class="wide" style="flex:1;align-self:center;max-width:1050px"><video src="guide/s-street.mp4" muted loop playsinline style="height:100%;object-fit:cover"></video></div>
+</section>
+
+<!-- 13 shop how -->
+<section class="slide">
+  <span class="tag o">🍨 Ice-cream Shop</span>
+  <div class="row" style="gap:28px">
+    <div class="phone" style="height:560px"><video src="guide/s-scoops.mp4" muted loop playsinline></video></div>
+    <div class="col">
+      <h2>Answer → 🍨 → Serve</h2>
+      <ol class="steps">
+        <li><b class="n">1</b><span>📝 <b>Answer</b>: right = <span class="hl">ice-cream scoops</span></span></li>
+        <li><b class="n">2</b><span>🍦 <b>Serve</b>: tap a customer, then tap the flavours they want</span></li>
+        <li><b class="n">3</b><span>Happy customer = <span class="hl">🪙 + tip</span></span></li>
+        <li><b class="n">4</b><span>⏳ Be quick – customers can't wait forever!</span></li>
+      </ol>
+    </div>
+    <div class="phone" style="height:560px"><video src="guide/s-serve.mp4" muted loop playsinline></video></div>
+  </div>
+</section>
+
+<!-- 14 shop upgrades -->
+<section class="slide">
+  <span class="tag o">🍨 Ice-cream Shop</span>
+  <h2>🏪 Shop: make your shop better!<small>Spend 🪙 on upgrades → earn more 🪙</small></h2>
+  <div class="cards" style="flex:1;align-items:stretch">
+    <div class="card"><img src="art/up-scoop.webp" alt=""><b>Big scoop</b><span>more scoops for each right answer</span></div>
+    <div class="card"><img src="art/ic-s7.webp" alt=""><b>New flavour</b><span>new flavours pay more</span></div>
+    <div class="card"><img src="art/up-chair.webp" alt=""><b>Comfy chairs</b><span>customers wait longer</span></div>
+    <div class="card"><img src="art/up-sign.webp" alt=""><b>Big sign</b><span>more customers come</span></div>
+  </div>
+  <div style="display:flex;justify-content:center;gap:30px;align-items:flex-end;margin-top:10px">
+    <img src="art/sh-cart.webp" style="height:150px" alt=""><span class="arrow">→</span><img src="art/sh-kiosk.webp" style="height:170px" alt=""><span class="arrow">→</span><img src="art/sh-store.webp" style="height:190px" alt="">
+  </div>
+</section>
+
+<!-- 15 check -->
+<section class="slide">
+  <span class="tag b">Quick check ✋</span>
+  <h2>Do you know the rules?</h2>
+  <div class="quiz">
+    <div class="q">Fast and wrong 🐇 or slow and right 🐢?<div class="a">🐢 Slow and right! Wrong = wait.</div><div class="hint">tap to see</div></div>
+    <div class="q">You missed a word. What happens?<div class="a">🔁 It comes back – spell it!</div><div class="hint">tap to see</div></div>
+    <div class="q">Bats fly over … ? Moles dig under … ?<div class="a">🧱 walls! Only towers can hit them.</div><div class="hint">tap to see</div></div>
+    <div class="q">Your house falls down. Are you out?<div class="a">💪 No! Build again and keep playing.</div><div class="hint">tap to see</div></div>
+  </div>
+</section>
+
+<!-- 16 go -->
+<section class="slide cover">
+  <div class="box" style="background:#fff8ecdd">
+    <div class="go">Ready? Let's play!</div>
+    <div style="font:900 34px Nunito;margin-top:10px">🎯 Right &gt; fast · 🔥 combo · 🔁 learn your missed words · 🏆 beat yourself</div>
+  </div>
+</section>
+
+</div></div>
+<script src="guide/pen-kit.js"></script>
+<script>
+const S = [...document.querySelectorAll('.slide')], stage = document.getElementById('stage');
+let cur = 0, pk = null;
+const dots = document.getElementById('dots');
+S.forEach((_, i) => { const d = document.createElement('i'); d.title = 'Slide ' + (i + 1); d.onclick = () => go(i); dots.appendChild(d); });
+function fit() { const w = innerWidth - 24, h = innerHeight - 52 - 24; stage.style.transform = `scale(${Math.min(w / 1280, h / 720)})`; }
+function go(i) {
+  cur = Math.max(0, Math.min(S.length - 1, i));
+  S.forEach((s, k) => { const on = k === cur; s.classList.toggle('on', on); s.querySelectorAll('video').forEach(v => { if (on) { v.currentTime = 0; v.play().catch(() => {}); } else v.pause(); }); });
+  [...dots.children].forEach((d, k) => d.classList.toggle('on', k === cur));
+  document.getElementById('cnt').textContent = (cur + 1) + ' / ' + S.length;
+  pk && pk.clear(); history.replaceState(null, '', '#' + (cur + 1));
+}
+document.getElementById('prev').onclick = () => go(cur - 1);
+document.getElementById('next').onclick = () => go(cur + 1);
+addEventListener('keydown', e => { if (e.target.closest && e.target.closest('input,textarea')) return;
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go(cur + 1); }
+  if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); go(cur - 1); } });
+document.querySelectorAll('.q').forEach(q => q.onclick = () => q.classList.toggle('open'));
+addEventListener('resize', fit); fit();
+try { pk = penKit(document.getElementById('top'), { before: document.getElementById('penHere') }); } catch (e) { console.warn(e); }
+go((+location.hash.slice(1) || 1) - 1);
+</script>
+</body>
+</html>

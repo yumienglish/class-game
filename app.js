@@ -1184,7 +1184,7 @@ function hostGame(pin) {
           <div>Open the link and type the game PIN:</div>
           <div class="pin">${fmtPin(pin)}</div>
           <div class="linkrow"><code id="link">${esc(joinUrl(pin))}</code><button id="copy" class="ghost small">📋 Copy</button></div>
-          <div class="modebadge">${MODES[modeOf()]}</div>
+          <div class="modebadge">${MODES[modeOf()]}</div> <a class="howto" href="guide.html#${{ defend: 7, shop: 12 }[modeOf()] || 1}" target="_blank" title="Rules + how to play (slides)">❓ How to play</a>
           ${game.review ? `<div class="modebadge rv">🔁 Review round: missed words only (${toArr(game.reviewAll).length})</div>` : ''}
           <div class="sub">${game.deck ? `📚 ${game.qcount} questions · ${game.types.map(t => QTYPES[t]?.split(' ')[0] || '').join(' ')}` : `${game.qcount || game.questions?.length || 0} questions`} · ${Math.round(game.duration / 60)} min</div>
           <div id="lobby" class="lobby"></div>
@@ -1463,7 +1463,7 @@ function playerGame(pin) {
   unsubs.push(api.presence(`${MY}/online`));
   let game = null, view = null, seenEv = null, order = [], qi = 0, phase = null, deck = null, preloaded = null;
   // 🎯 cô 18/12 (nhóm tiểu học): sai chờ lâu hơn, câu sai quay lại sau 3 câu (câu điền từ thì tự xếp chữ), % đúng + kỷ lục của chính mình
-  let retry = [], qn = 0, curItem = null, curRetry = false, curOld = false, oldDone = new Set(), wrongRun = 0, combo = 0, gainMult = 1, accDone = false;
+  let autoScrolled = false, retry = [], qn = 0, curItem = null, curRetry = false, curOld = false, oldDone = new Set(), wrongRun = 0, combo = 0, gainMult = 1, accDone = false;
   // combo: đúng liền 3 câu = x2, 6 câu = x3 (sai về x1); hết giờ đúng ≥80% = +20% điểm (không áp cho đua – điểm là số bước)
   const multOf = () => careful() && modeOf() !== 'treasure' ? (combo >= 6 ? 3 : combo >= 3 ? 2 : 1) : 1;
   const careful = () => MODE_GROUPS[0][2].includes(modeOf());
@@ -1663,6 +1663,7 @@ function playerGame(pin) {
   function nextQuestion() {
     const stage = $('#stage');
     if (!stage) return;
+    if (autoScrolled) { autoScrolled = false; scrollTo({ top: 0, behavior: 'smooth' }); }
     if (game.deck && !deck) {
       stage.innerHTML = '<div class="msg">Loading pictures… 🖼️</div>';
       loadDeck(game.deck).then(d => { deck = d; nextQuestion(); }).catch(e => { stage.innerHTML = `<div class="msg bad">${esc(e.message)}</div>`; });
@@ -1753,6 +1754,7 @@ function playerGame(pin) {
     if (careful()) { if (ok) wrongRun = 0; else { wrongRun++; if (curItem) retry.push({ item: curItem, due: qn + 3 }); } }
     sfx(ok ? 'correct' : 'wrong');
     const md = modeOf(), race = md === 'race', fast = STRIP.includes(md);
+    if (!ok) setTimeout(() => { const a = $('#after'); if (a && a.getBoundingClientRect().bottom > innerHeight) { a.scrollIntoView({ behavior: 'smooth', block: 'end' }); autoScrolled = true; } }, 250); // điện thoại nhỏ: cho thấy đáp án + thanh chờ
     if (ok) {
       const go = { shop: shopRight, defend: defRight, animal: animalRun, cream: creamAdd, race: raceStep, boss: bossHit, tug: tugPull, bomb: bombRight, lava: lavaBuild, king: kingHit, fish: fishCast, land: landClaim }[md] || showChests;
       setTimeout(() => { if (phase === 'answered' && $('#stage') === stage) go(); }, fast ? 350 : 650);

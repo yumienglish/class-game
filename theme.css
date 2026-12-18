@@ -164,3 +164,6 @@ body.defmode .hplay > .sub, body.defmode .htitle { color: #fff; text-shadow: 0 2
 .missbox .again { font-size: .8em; color: #b91c1c; font-weight: 900; }
 .missbox .learned, .missbox.learned .mhead { color: #047857; font-weight: 800; margin-top: 6px; }
 .missbox.learned { border-color: #34d399; background: #ecfdf5; }
+
+.howto { display: inline-block; font-family: 'Lilita One', sans-serif; font-size: 20px; text-decoration: none; color: #fff !important; background: #4f5fd6; padding: 6px 16px; border-radius: 14px; box-shadow: 0 3px 0 #2f3a99; text-shadow: 0 2px 0 #2f3a99; margin: 4px; }
+.howto:hover { filter: brightness(1.08); }
