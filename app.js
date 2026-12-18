@@ -1429,6 +1429,9 @@ function playerGame(pin) {
   const me = api.uid, G = `games/${pin}`, MY = `${G}/players/${me}`;
   unsubs.push(api.presence(`${MY}/online`));
   let game = null, view = null, seenEv = null, order = [], qi = 0, phase = null, deck = null, preloaded = null;
+  // 🎯 cô 18/12 (nhóm tiểu học): sai chờ lâu hơn, câu sai quay lại sau 3 câu (câu điền từ thì tự xếp chữ), % đúng + kỷ lục của chính mình
+  let retry = [], qn = 0, curItem = null, curRetry = false, wrongRun = 0;
+  const careful = () => MODE_GROUPS[0][2].includes(modeOf());
   let eco = null, ecoTab = 'q', ecoSaveT = null, ecoSel = null, ecoWarn = 0, ecoSig = '';
   const isEco = () => ['shop', 'defend'].includes(modeOf());
   let creamWrong = 0, svKey = '', streak = 0, stripKey = '', bossLvlSeen = null;
@@ -1521,11 +1524,11 @@ function playerGame(pin) {
       $('#quit').onclick = async () => { await api.remove(MY); };
     } else if (view === 'playing') {
       if (from === 'lobby') sfx('start');
-      svKey = ''; streak = 0; stripKey = ''; bossLvlSeen = null; drKey = ''; dState = null; vPad = null;
+      retry = []; qn = 0; wrongRun = 0; svKey = ''; streak = 0; stripKey = ''; bossLvlSeen = null; drKey = ''; dState = null; vPad = null;
       const race = modeOf() === 'race';
       setTheme(modeOf());
       $app.innerHTML = `
-        <div class="pbar"><span class="pme">${m.avatar} ${esc(m.name)}</span><span id="prank" class="prank"></span><span id="pscore" class="pscore"></span><span id="ptimer" class="ptimer"></span></div>
+        <div class="pbar"><span class="pme">${m.avatar} ${esc(m.name)}</span><span id="prank" class="prank"></span>${careful() ? '<span id="pacc" class="pacc"></span>' : ''}<span id="pscore" class="pscore"></span><span id="ptimer" class="ptimer"></span></div>
         ${race ? '<div id="ptrack" class="ptrack"></div>' : ''}
         ${STRIP.includes(modeOf()) ? '<div id="pstrip" class="pstrip"></div>' : ''}
         ${isEco() ? '<div id="ecotop" class="ecotop"></div><div id="ecotabs" class="ecotabs"></div><div id="ecopane" class="ecopane" style="display:none"></div>' : ''}
@@ -1552,6 +1555,7 @@ function playerGame(pin) {
           <h2>You are #${rank + 1} of ${list.length}</h2>
           ${rank >= 0 ? memeCard(list[rank], rank, memeAwards(game, list).get(me), true) : ''}
           <div class="sub">${SCORE_LBL[modeOf()] || '💰 Points'}: <b>${m.score}</b> · ✅ ${m.right} right · ❌ ${m.wrong} wrong</div>
+          ${careful() ? bestHtml(m, from) : ''}
           <div id="mymiss"></div>
           ${podiumHtml(list)}
           <div class="sub">Wait for the next game, or</div>
@@ -1560,6 +1564,15 @@ function playerGame(pin) {
       $('#quit').onclick = async () => { try { await api.remove(MY); } catch (_) {} leave(''); };
       myMissSig = null;
     }
+  }
+  // 🎯 thi với chính mình: % đúng so với kỷ lục cũ của em (lưu theo tên + bộ câu, trên máy này)
+  function bestHtml(m, from) {
+    const tot = m.right + m.wrong; if (tot < 5) return '';
+    const acc = Math.round((m.right * 100) / tot), key = `best:${m.name.toLowerCase()}:${game.deck || 'q'}`, prev = LS.get(key, null);
+    const rec = !prev || acc > prev.acc || (acc === prev.acc && m.right > prev.right);
+    if (rec && from) LS.set(key, { acc, right: m.right });
+    return `<div class="pbest ${rec && prev ? 'rec' : ''}">🎯 You were right <b>${acc}%</b> of the time (${m.right}/${tot})
+      ${prev ? `<br>Your best before: <b>${prev.acc}%</b>` : ''}${rec && prev ? '<br>🎉 NEW PERSONAL RECORD! You beat yourself!' : prev ? '<br>💪 Next time, beat your record!' : '<br>⭐ Your first record – beat it next time!'}</div>`;
   }
   let myMissSig = null;
   async function fillMyMiss() {
@@ -1585,6 +1598,8 @@ function playerGame(pin) {
       renderBoard($('#board'), list, me, view === 'playing' ? 44 : 58);
       const i = list.findIndex(p => p.id === me);
       if ($('#prank')) $('#prank').textContent = medal(i);
+      const me0 = list[i], tot0 = me0 ? me0.right + me0.wrong : 0;
+      if ($('#pacc')) $('#pacc').textContent = tot0 ? `🎯 ${Math.round((me0.right * 100) / tot0)}%` : '🎯';
       if (view === 'playing' && ['survival', 'duel'].includes(modeOf())) svRender();
       if (view === 'playing' && modeOf() === 'draw') drawRender(list);
       if (view === 'playing' && modeOf() === 'race') renderRace($('#ptrack'), list, me, true);
@@ -1619,8 +1634,12 @@ function playerGame(pin) {
       if (order.length > 1 && order[0] === last) [order[0], order[1]] = [order[1], order[0]];
       qi = 0;
     }
-    const item = pool[order[qi++]];
-    const Q = game.deck ? makeDeckQ(deck, item, game.types?.length ? game.types : ['pic'], game.cats || []) : textQuestion(item.item);
+    qn++;
+    const ri = careful() ? retry.findIndex(r => r.due <= qn) : -1;
+    const item = ri >= 0 ? retry.splice(ri, 1)[0].item : pool[order[qi++]];
+    curItem = item; curRetry = ri >= 0;
+    let Q = game.deck ? makeDeckQ(deck, item, game.types?.length ? game.types : ['pic'], game.cats || []) : textQuestion(item.item);
+    if (curRetry) Q = recallQ(Q, item);
     Q.key = item.key;
     phase = 'q';
     if (Q.spell) return spellQuestion(stage, Q);
@@ -1640,6 +1659,14 @@ function playerGame(pin) {
     }
   }
 
+  // câu hỏi lại: phải TỰ nhớ (xếp chữ) khi được, không chỉ nhận diện
+  function recallQ(Q, item) {
+    const tag = '<div class="retrytag">🔁 You missed this one – try again!</div>';
+    const it = item.item;
+    if (item.k === 'mc' && it.t === 'gap' && /^[a-z][a-z' -]{1,15}$/i.test(it.a[0])) return { spell: it.a[0], answer: Q.answer, prompt: `${tag}<div class="qsub">✍️ Spell the missing word:</div><div class="qtext">${gapHtml(it.s)}</div>` };
+    if (item.k === 'w' && deck && canSpell(it)) { const S = deckQuestion(deck, it, 'spell', []); return { ...S, prompt: tag + S.prompt }; }
+    return { ...Q, prompt: tag + Q.prompt };
+  }
   // xếp chữ: chạm từng chữ cái theo đúng thứ tự (dấu cách / gạch nối có sẵn)
   function spellQuestion(stage, Q) {
     const word = Q.spell, chars = [...word];
@@ -1674,6 +1701,7 @@ function playerGame(pin) {
 
   function afterAnswer(stage, ok, Q) {
     bumpStat(ok ? 'right' : 'wrong', ok ? null : Q.key);
+    if (careful()) { if (ok) wrongRun = 0; else { wrongRun++; if (curItem) retry.push({ item: curItem, due: qn + 3 }); } }
     sfx(ok ? 'correct' : 'wrong');
     const md = modeOf(), race = md === 'race', fast = STRIP.includes(md);
     if (ok) {
@@ -1697,7 +1725,8 @@ function playerGame(pin) {
         : holder ? '<div class="sub">💣 Quick! Try the next one!</div>' : '';
       after.innerHTML = `<div class="msg bad">❌ Oops! The answer is: ${Q.answer}${extra}</div>`;
       if (race || md === 'tug' || md === 'animal') replay(stage, 'rock');
-      nextButton(after, race ? 3000 : md === 'tug' || md === 'animal' ? 2000 : holder ? 600 : 1500);
+      if (careful()) after.insertAdjacentHTML('beforeend', `<div class="sub carefuln">🔁 This question will come back. ${wrongRun >= 2 ? '🐢 2 wrong in a row – read carefully!' : 'Read the answer 👀'}</div>`);
+      nextButton(after, careful() ? (wrongRun >= 2 ? 7000 : 4000) : race ? 3000 : md === 'tug' || md === 'animal' ? 2000 : holder ? 600 : 1500);
     }
   }
 

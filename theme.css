@@ -150,3 +150,9 @@ body.defmode .hplay > .sub, body.defmode .htitle { color: #fff; text-shadow: 0 2
 .defnote .hbar b { display: block; height: 100%; background: #22c55e; }
 .defnote .hbar b.mid { background: #f59e0b; } .defnote .hbar b.low { background: #ef4444; }
 .defnote .buy.rep { width: auto; margin: 0; padding: 4px 10px; font-size: .95rem; }
+/* 🎯 chính xác hơn nhanh (18/12) */
+.pacc { font-family: 'Lilita One', sans-serif; background: #fff; border-radius: 99px; padding: 2px 9px; color: #166534; box-shadow: 0 2px 0 rgba(0,0,0,.15); font-size: .95rem; }
+.retrytag { display: inline-block; background: #fff1c2; color: #92400e; border: 2px solid #f59e0b; border-radius: 99px; padding: 2px 12px; font-weight: 900; margin-bottom: 4px; }
+.carefuln { color: #92400e !important; font-weight: 800; }
+.pbest { margin: 8px auto; padding: 10px 14px; border-radius: 16px; background: #eef6ff; border: 3px solid #93c5fd; font-weight: 800; color: #1e3a8a; max-width: 420px; }
+.pbest.rec { background: #fef9c3; border-color: #f59e0b; color: #92400e; animation: pop .4s; }
