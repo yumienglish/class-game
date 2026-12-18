@@ -1,8 +1,8 @@
 import { connect } from './backend.js?v=2';
 import { sfx, music, musicSpeed, controls } from './sound.js?v=5';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, flavourOf, artUrl } from './scenes2d.js?v=11';
-import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, ecoNorm } from './eco.js?v=3';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, flavourOf, artUrl } from './scenes2d.js?v=12';
+import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, ecoNorm } from './eco.js?v=4';
 
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1836,7 +1836,7 @@ function playerGame(pin) {
   function buildHtml() {
     const now = api.now(), k = waveNo(game.startedAt, now), K = bossWave(game.duration), nx = k + 1, boss = nx >= K, wi = waveInfo(nx, boss);
     const fight = eco.res && eco.res.k === k && now < waveAt(game.startedAt, k) + (eco.res.dur + 2) * 1000;
-    const MI = { slime: '🟢', bat: '🦇', goblin: '👺', ogre: '👹', boss: '🐉' };
+    const MI = { slime: '🟢', bat: '🦇', goblin: '👺', mole: '🐀', ogre: '👹', boss: '🐉' };
     const card = (kind, X, isWall) => {
       const sl = isWall ? wallSlot(eco, kind) : towerSlot(eco, kind), can = sl.ok && eco.cash >= X.c;
       return `<div class="ucard">${img(X.img)}<b>${X.name}</b><small>${isWall ? `❤️ ${X.hp}` : `⚔️ ${X.dmg} · ${X.txt}`}</small>
@@ -1845,7 +1845,7 @@ function playerGame(pin) {
     const hp = eco.house, R = DEF.REPAIR;
     return `<div class="defnote ${hp > 60 ? 'good' : 'bad'}"><span>🏠 House</span><i class="hbar"><b style="width:${hp}%" class="${hp <= 30 ? 'low' : hp <= 60 ? 'mid' : ''}"></b></i><b>${hp}/${DEF.HOUSE}</b>
         <button class="buy rep" data-r="1" ${hp < DEF.HOUSE && eco.cash >= R.c ? '' : 'disabled'}>🔧 +${R.hp} · 🪙${R.c}</button></div>
-      <div class="defnote ${boss ? 'bad' : ''}">${fight ? '⚔️ Battle on! New things join the NEXT wave.<br>' : ''}${boss ? '👑 BOSS WAVE' : '👾 Wave ' + nx}: ${Object.entries(wi.c).map(([m, n]) => `${MI[m]}×${n}`).join(' ')}<br><small>🦇 Bats fly over walls – only towers can hit them!</small></div>
+      <div class="defnote ${boss ? 'bad' : ''}">${fight ? '⚔️ Battle on! New things join the NEXT wave.<br>' : ''}${boss ? '👑 BOSS WAVE' : '👾 Wave ' + nx}: ${Object.entries(wi.c).map(([m, n]) => `${MI[m]}×${n}`).join(' ')}<br><small>🦇 Bats fly over walls. 🐀 Moles dig under walls and pop up near your house – towers must be fast!</small></div>
       <div class="bhead">🏹 Towers <small>${eco.towers.length}/${DEF.MAX_TOWERS} · they shoot · they stay</small></div><div class="ugrid three">${Object.entries(DEF.TOWERS).map(([kk, X]) => card(kk, X, false)).join('')}</div>
       <div class="bhead">🧱 Walls <small>${eco.walls.length}/${DEF.MAX_WALLS} · they stop monsters · they break</small></div><div class="ugrid three">${Object.entries(DEF.WALLS).map(([kk, X]) => card(kk, X, true)).join('')}</div>`;
   }

@@ -52,8 +52,9 @@ export const DEF = {
     slime: { name: 'Slime', hp: 10, sp: 0.055, atk: 3, leak: 5, gold: 2, img: 'mo-slime', e: '🟢', sz: 0.2 },
     bat: { name: 'Bat', hp: 8, sp: 0.1, atk: 0, leak: 4, gold: 3, img: 'mo-bat', e: '🦇', sz: 0.17, fly: true },
     goblin: { name: 'Goblin', hp: 22, sp: 0.065, atk: 5, leak: 8, gold: 4, img: 'mo-goblin', e: '👺', sz: 0.22 },
+    mole: { name: 'Mole', hp: 18, sp: 0.08, atk: 0, leak: 6, gold: 5, img: 'mo-mole', e: '🐀', sz: 0.2, dig: 0.4 }, // đào hầm: tháp không bắn được, rào không chặn, trồi lên ở x 0.4 (sau rào)
     ogre: { name: 'Ogre', hp: 75, sp: 0.04, atk: 12, leak: 15, gold: 10, img: 'mo-ogre', e: '👹', sz: 0.34 },
-    boss: { name: 'Dragon King', hp: 850, sp: 0.028, atk: 25, leak: 40, gold: 60, img: 'mo-boss', e: '🐉', sz: 0.55, boss: true },
+    boss: { name: 'Dragon King', hp: 800, sp: 0.028, atk: 25, leak: 30, gold: 60, img: 'mo-boss', e: '🐉', sz: 0.55, boss: true },
   },
 };
 export const wallX = i => 0.62 - i * 0.06;   // walls[0] = ngoài cùng
@@ -61,13 +62,13 @@ export const towerX = i => 0.27 + i * 0.065;
 export const waveAt = (startedAt, k) => startedAt + k * DEF.WAVE_MS;
 export const waveNo = (startedAt, now) => startedAt ? Math.max(0, Math.floor((now - startedAt) / DEF.WAVE_MS)) : 0; // số đợt đã tới
 export const bossWave = durSec => Math.max(1, Math.floor((durSec * 1000 - 30000) / DEF.WAVE_MS)); // đợt cuối còn ≥30 s trước giờ hết
-// quái đợt k: 4, 6, 8 … con; goblin từ đợt 2, dơi từ đợt 2, ogre từ đợt 3; đợt boss thêm Vua Rồng đi sau cùng
+// quái đợt k: 5, 8, 11 … con + chuột chũi 1 + ⌊k/2⌋; goblin từ đợt 2, dơi từ đợt 2, ogre từ đợt 3; đợt boss thêm Vua Rồng đi sau cùng
 export function waveList(k, boss) {
-  const n = 5 + 3 * (k - 1), ogre = k >= 3 ? Math.floor((k - 1) / 2) : 0, bat = k >= 2 ? Math.floor(k * 0.75) + 1 : 0, gob = k >= 2 ? k : 0;
+  const mole = 1 + Math.floor(k / 2), n = 5 + 3 * (k - 1), ogre = boss ? 1 : k >= 3 ? Math.floor((k - 1) / 2) : 0, bat = k >= 2 ? Math.floor(k * 0.75) + 1 : 0, gob = k >= 2 ? k : 0;
   const rest = Math.max(2, n - ogre - bat - gob), out = [];
-  const bag = [...Array(rest).fill('slime'), ...Array(gob).fill('goblin'), ...Array(bat).fill('bat'), ...Array(ogre).fill('ogre')];
+  const bag = [...Array(rest).fill('slime'), ...Array(gob).fill('goblin'), ...Array(bat).fill('bat'), ...Array(ogre).fill('ogre'), ...Array(mole).fill('mole')];
   // xen kẽ: slime đi trước, ogre đi sau
-  const order = { slime: 0, bat: 1, goblin: 1, ogre: 2 };
+  const order = { slime: 0, bat: 1, goblin: 1, mole: 1, ogre: 2 };
   bag.sort((a, b) => order[a] - order[b]).forEach((m, i) => out.push({ m, t: 0.5 + i * 0.7 }));
   for (let i = 1; i < out.length - 1; i += 3) if (out[i].m !== out[i + 1].m) [out[i].m, out[i + 1].m] = [out[i + 1].m, out[i].m];
   if (boss) out.push({ m: 'boss', t: out.length * 0.85 + 1.5 });
@@ -75,6 +76,7 @@ export function waveList(k, boss) {
 }
 export function waveInfo(k, boss) { const L = waveList(k, boss), c = {}; L.forEach(x => { c[x.m] = (c[x.m] || 0) + 1; }); return { n: L.length, c, hp: L.reduce((s, x) => s + DEF.MON[x.m].hp, 0) }; }
 
+export const underground = m => { const d = DEF.MON[m.m]?.dig; return !!d && m.x > d; };
 export class WaveSim {
   constructor(pre, k, boss) {
     this.k = k; this.t = 0; this.done = false; this.ev = []; this.shots = []; this.kills = 0; this.gold = 0; this.leaked = 0;
@@ -86,11 +88,11 @@ export class WaveSim {
   step(dt = 0.05) {
     if (this.done) return;
     this.t += dt; const t = this.t;
-    while (this.si < this.spawn.length && this.spawn[this.si].t <= t) { const s = this.spawn[this.si++], M = DEF.MON[s.m]; const hp = Math.round(M.hp * (M.boss ? 1 : 1 + 0.45 * (this.k - 1))); this.mons.push({ id: ++this.id, m: s.m, hp, max: hp, x: 1.04, st: 'walk', lane: (this.id * 37) % 5 }); if (M.boss) this.ev.push({ t, kind: 'boss' }); }
+    while (this.si < this.spawn.length && this.spawn[this.si].t <= t) { const s = this.spawn[this.si++], M = DEF.MON[s.m]; const hp = Math.round(M.hp * (M.boss ? 1 : 1 + 0.35 * (this.k - 1))); this.mons.push({ id: ++this.id, m: s.m, hp, max: hp, x: 1.04, st: 'walk', lane: (this.id * 37) % 5 }); if (M.boss) this.ev.push({ t, kind: 'boss' }); }
     const alive = this.mons.filter(m => m.st === 'walk' || m.st === 'atk');
     // quái đi / đánh hàng rào / lọt vào nhà
     alive.forEach(m => {
-      const M = DEF.MON[m.m], front = M.fly ? null : this.walls.filter(w => w.hp > 0).reduce((a, w) => (!a || w.x > a.x ? w : a), null);
+      const M = DEF.MON[m.m], front = M.fly || M.dig ? null : this.walls.filter(w => w.hp > 0).reduce((a, w) => (!a || w.x > a.x ? w : a), null);
       const stopAt = front ? front.x + 0.035 : -1;
       if (front && m.x <= stopAt + 0.001) { m.st = 'atk'; m.x = stopAt; front.hp -= M.atk * dt; if (front.hp <= 0) { front.hp = 0; this.ev.push({ t, kind: 'wallbreak', x: front.x, w: front.k }); } }
       else { m.st = 'walk'; m.x -= M.sp * dt; if (front && m.x < stopAt) m.x = stopAt; }
@@ -100,14 +102,14 @@ export class WaveSim {
     // tháp bắn con gần nhà nhất trong tầm
     this.towers.forEach(tw => {
       const T = DEF.TOWERS[tw.k]; tw.cd -= dt; if (tw.cd > 0) return;
-      const tgt = this.mons.filter(m => (m.st === 'walk' || m.st === 'atk') && m.x <= tw.x + T.range && m.x < 1).sort((a, b) => a.x - b.x)[0];
+      const tgt = this.mons.filter(m => (m.st === 'walk' || m.st === 'atk') && !underground(m) && m.x <= tw.x + T.range && m.x < 1).sort((a, b) => a.x - b.x)[0];
       if (!tgt) return;
       tw.cd = T.cd; this.shots.push({ k: tw.k, from: tw.x, to: tgt.id, x: tgt.x, t0: t, land: t + T.fly });
     });
     // đạn tới nơi → trừ máu
     this.shots = this.shots.filter(s => {
       if (s.land > t) { const m = this.mons.find(q => q.id === s.to); if (m && m.st !== 'dead') s.x = m.x; return true; }
-      const T = DEF.TOWERS[s.k], hit = T.splash ? this.mons.filter(m => (m.st === 'walk' || m.st === 'atk') && Math.abs(m.x - s.x) <= T.splash) : this.mons.filter(m => m.id === s.to && (m.st === 'walk' || m.st === 'atk'));
+      const T = DEF.TOWERS[s.k], hit = T.splash ? this.mons.filter(m => (m.st === 'walk' || m.st === 'atk') && !underground(m) && Math.abs(m.x - s.x) <= T.splash) : this.mons.filter(m => m.id === s.to && (m.st === 'walk' || m.st === 'atk'));
       hit.forEach(m => { m.hp -= T.dmg; if (m.hp <= 0) { m.st = 'dead'; m.dt = t; this.kills++; this.gold += DEF.MON[m.m].gold; this.ev.push({ t, kind: 'kill', x: m.x, m: m.m, g: DEF.MON[m.m].gold }); } });
       this.ev.push({ t, kind: 'hit', x: s.x, k: s.k, n: hit.length });
       return false;

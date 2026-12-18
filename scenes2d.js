@@ -1,5 +1,5 @@
 // 🐙 Boss / 💣 Bom / 🪢 Kéo co – cảnh 2D vẽ bằng canvas cho màn chiếu của cô (cùng kiểu race2d.js)
-import { DEF, waveNo, waveAt, bossWave, wallX, towerX, WaveSim } from './eco.js?v=3';
+import { DEF, waveNo, waveAt, bossWave, wallX, towerX, WaveSim, underground } from './eco.js?v=4';
 const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 const FONT = '"Lilita One","Baloo 2",system-ui,sans-serif', FW = 400;
 const PAL = ['#ff4d6d', '#14b8a6', '#ff9f1c', '#5b6cff', '#c04cfd', '#2fbf4a', '#ff6b35', '#1e90ff', '#e84393', '#00a6a6', '#f4c20d', '#8e5cff'];
@@ -1346,7 +1346,7 @@ export class ShopStreet extends Scene {
 const SHOT_ROT = { archer: Math.PI, magic: 0 }; // mũi tên vẽ hướng trái, tia phép hướng phải
 export class DefendField extends Scene {
   init() { this.ppl = []; this.cols = {}; this.sims = {}; this.k = null; this.geo = {}; this.tmp = [];
-    preloadArt(['bg-defend', 'df-house', 'df-house2', 'df-rubble', 'df-poof', ...Object.values(DEF.WALLS).map(x => x.img), ...Object.values(DEF.TOWERS).flatMap(x => [x.img, x.shot]), ...Object.values(DEF.MON).map(x => x.img)]); }
+    preloadArt(['bg-defend', 'df-molehill', 'df-house', 'df-house2', 'df-rubble', 'df-poof', ...Object.values(DEF.WALLS).map(x => x.img), ...Object.values(DEF.TOWERS).flatMap(x => [x.img, x.shot]), ...Object.values(DEF.MON).map(x => x.img)]); }
   update(list, startedAt, dur) {
     const solo = this.opt.solo;
     this.ppl = solo ? list.filter(p => p.id === solo) : byJoin(list); this.cols = colorsOf(list); this.startedAt = startedAt; this.dur = dur || 900;
@@ -1423,6 +1423,10 @@ export class DefendField extends Scene {
         const M = DEF.MON[m.m], sz = u * M.sz, x = X(m.x), lane = (m.lane - 2) * u * 0.018;
         const y = M.fly ? gy - u * 0.32 + Math.sin(this.t * 6 + m.id) * u * 0.03 : gy + lane;
         const hop = m.st === 'atk' ? Math.abs(Math.sin(this.t * 10 + m.id)) * sz * 0.14 : Math.abs(Math.sin(this.t * 8 + m.id)) * sz * 0.05;
+        if (underground(m)) { // chuột chũi đang đào: ụ đất chạy dưới đất, tháp không bắn được
+          const wob = Math.abs(Math.sin(this.t * 12 + m.id)) * u * 0.015;
+          this.pic('df-molehill', x, gy + lane - wob, u * 0.11) || this.drawSprite('🟤', x, gy + lane - u * 0.05, u * 0.1);
+          return; }
         const hurt = S.ev.some(e => e.kind === 'hit' && S.t - e.t < 0.12 && Math.abs(e.x - m.x) < 0.08);
         this.pic(M.img, x, y - hop, sz, { tint: '#ffffff', tintA: hurt ? 0.6 : 0 }) || this.drawSprite(M.e, x, y - sz / 2 - hop, sz * 0.8);
         if (m.hp < m.max) this.bar(x, y - sz - u * 0.03, Math.max(u * 0.09, sz * 0.6), Math.max(3, u * (M.boss ? 0.035 : 0.02)), m.hp / m.max);
