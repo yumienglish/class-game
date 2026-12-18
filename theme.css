@@ -95,3 +95,52 @@ body.creammode { background: linear-gradient(180deg, #ffd6ec 0, #fff0f7 50%, #c9
 .pstrip .scoops img { height: 30px; width: auto; margin-right: -12px; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .2)); }
 .hitfx.run b, .hitfx.cream b { font-family: 'Lilita One'; font-weight: 400; }
 body.animalmode .hplay > .sub, body.animalmode .htitle { color: #fff; text-shadow: 0 2px 0 rgba(0, 60, 0, .5), 0 0 3px rgba(0, 60, 0, .5); }
+
+/* ---------- 🍨 Ice-cream shop / 🛡️ Monster defense (18/12): cảnh nhỏ + tab + thẻ mua ---------- */
+body.shopmode { background: linear-gradient(180deg, #ffd6ec 0, #fff3f9 45%, #bdeeff 100%) fixed; }
+body.defmode { background: linear-gradient(180deg, #8fdcff 0, #c8f1ff 40%, #8ad46a 41%, #4fa33a 100%) fixed; }
+body.defmode .hplay > .sub, body.defmode .htitle { color: #fff; text-shadow: 0 2px 0 rgba(0, 60, 0, .5), 0 0 3px rgba(0, 60, 0, .5); }
+.ecotop { border-radius: 18px; overflow: hidden; border: 3px solid #6b3f1d; box-shadow: 0 4px 0 #6b3f1d; margin: 4px 0 8px; background: #fff; }
+.ecotop canvas { display: block; }
+.ecotabs { display: flex; gap: 6px; margin: 0 0 8px; }
+.etab { flex: 1; font-family: 'Lilita One', 'Baloo 2', sans-serif; font-size: 1.15rem; padding: 10px 4px; border-radius: 14px; border: 3px solid #6b3f1d; background: #fff7e6; color: #4a2a12;
+  box-shadow: 0 4px 0 #6b3f1d; display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; position: relative; }
+.etab i { font-style: normal; font-family: Nunito, sans-serif; font-weight: 900; font-size: .85rem; color: #8a5a2b; }
+.etab.on { background: linear-gradient(#ffd75e, #ffb627); transform: translateY(2px); box-shadow: 0 2px 0 #6b3f1d; }
+.etab.ping { animation: tabping 1s infinite; }
+.etab.ping i { background: #ef4444; color: #fff; border-radius: 99px; padding: 0 8px; }
+@keyframes tabping { 50% { transform: translateY(-3px) scale(1.04); background: #ffe1e1; } }
+.ecopane { background: rgba(255, 250, 240, .96); border: 3px solid #6b3f1d; border-radius: 18px; padding: 10px; box-shadow: 0 4px 0 #6b3f1d; }
+.custs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; min-height: 150px; }
+.cust { flex: 0 0 auto; width: 31%; min-width: 96px; border: 3px solid #e3c9a6; background: #fff; border-radius: 16px; padding: 6px 4px 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+.cust.sel { border-color: #ff7aa8; background: #fff0f6; box-shadow: 0 0 0 3px #ffc2d8; }
+.cust .cuimg { height: 70px; width: auto; }
+.cust .ord { display: flex; gap: 2px; background: #fff; border-radius: 12px; padding: 2px 4px; border: 2px solid #f3d3e0; }
+.cust .ord img { width: 30px; height: 30px; object-fit: contain; }
+.cust .ord img.done { opacity: .3; filter: grayscale(.6); }
+.pat { display: block; width: 90%; height: 8px; border-radius: 9px; background: #eee; overflow: hidden; }
+.pat b { display: block; height: 100%; background: #22c55e; transition: width .25s linear; }
+.pat b.mid { background: #f59e0b; } .pat b.low { background: #ef4444; }
+.flavs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 6px; }
+.flav { border: 3px solid #6b3f1d; border-radius: 16px; background: #fff; box-shadow: 0 4px 0 #6b3f1d; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; cursor: pointer;
+  font-family: 'Lilita One', sans-serif; font-size: 1rem; color: #4a2a12; }
+.flav img { width: 58px; height: 58px; object-fit: contain; }
+.flav:active { transform: translateY(3px); box-shadow: 0 1px 0 #6b3f1d; }
+.flav.shake, .ucard.shake { animation: hitshake .4s; }
+.stockln { text-align: center; font-weight: 800; color: #6b3f1d; margin-top: 4px; }
+.stockln.low { color: #dc2626; }
+.ugrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ugrid.three { grid-template-columns: repeat(3, 1fr); }
+.ucard { background: #fff; border: 3px solid #e3c9a6; border-radius: 16px; padding: 6px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; }
+.ucard img { height: 62px; width: auto; max-width: 100%; object-fit: contain; }
+.ucard b { font-family: 'Lilita One', sans-serif; font-weight: 400; font-size: 1.05rem; color: #4a2a12; line-height: 1.1; }
+.ucard small { font-size: .8rem; font-weight: 800; color: #8a5a2b; line-height: 1.15; }
+.ucard em { font-size: .7rem; color: #b45309; }
+.ucard .lv { color: #f59e0b; font-size: 1rem; letter-spacing: 1px; }
+.buy { margin-top: auto; width: 100%; font-family: 'Lilita One', sans-serif; font-size: 1.1rem; border: 3px solid #6b3f1d; border-radius: 12px; padding: 6px 2px;
+  background: linear-gradient(#ffd75e, #ffb627); color: #4a2a12; box-shadow: 0 3px 0 #6b3f1d; cursor: pointer; }
+.buy:disabled { background: #e8e2da; color: #9b8f84; box-shadow: none; border-color: #cbbfb2; cursor: default; }
+.bhead { font-family: 'Lilita One', sans-serif; font-size: 1.15rem; color: #4a2a12; margin: 8px 2px 4px; }
+.bhead small { font-family: Nunito, sans-serif; font-weight: 800; font-size: .8rem; color: #8a5a2b; }
+.defnote { text-align: center; font-weight: 800; border-radius: 12px; padding: 6px; }
+.defnote.good { background: #dcfce7; color: #166534; } .defnote.bad { background: #fee2e2; color: #991b1b; }

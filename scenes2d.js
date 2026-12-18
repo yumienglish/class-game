@@ -1,4 +1,5 @@
 // 🐙 Boss / 💣 Bom / 🪢 Kéo co – cảnh 2D vẽ bằng canvas cho màn chiếu của cô (cùng kiểu race2d.js)
+import { DEF, waveNo, waveAt, waveMonsters, towerDmg, stillNeed } from './eco.js?v=1';
 const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 const FONT = '"Lilita One","Baloo 2",system-ui,sans-serif', FW = 400;
 const PAL = ['#ff4d6d', '#14b8a6', '#ff9f1c', '#5b6cff', '#c04cfd', '#2fbf4a', '#ff6b35', '#1e90ff', '#e84393', '#00a6a6', '#f4c20d', '#8e5cff'];
@@ -1277,5 +1278,147 @@ export class CreamShop extends Scene {
     this.falls.forEach(f => { const k = this.t - f.t;
       if (k < 0.7) this.pic('ic-s' + f.f, f.x + f.dir * k * 160, f.y + k * k * 900, base, { ay: 0.5, rot: f.dir * k * 6 });
       else this.pic('ic-splat', f.x + f.dir * 110, floor + 6, base * 0.9, { alpha: 1 - (k - 0.7) / 0.9 }); });
+  }
+}
+
+// ô lưới cho nhiều em trên 1 màn: 1 → cả màn, 2 → 2 cột, 3–4 → 2×2, 5–6 → 3×2, 7–8 → 4×2
+function cells(n, W, H) {
+  const c = n <= 1 ? 1 : n <= 4 ? 2 : n <= 6 ? 3 : 4, r = Math.ceil(Math.max(1, n) / c), w = W / c, h = H / r;
+  return i => ({ x: (i % c) * w, y: Math.floor(i / c) * h, w, h });
+}
+function coverIn(sc, name, w, h, fy = 1) {
+  const im = art(name); if (!im) return false;
+  const s = Math.max(w / im.naturalWidth, h / im.naturalHeight), iw = im.naturalWidth * s, ih = im.naturalHeight * s;
+  sc.g.drawImage(im, (w - iw) / 2, (h - ih) * fy, iw, ih); return ih;
+}
+
+// =================== 🍦 TIỆM KEM (cô 18/12): mỗi em 1 quầy trên bãi biển, khách xếp hàng gọi món ===================
+// art: home-bg, sh-cart / sh-kiosk / sh-store (quầy theo tổng cấp nâng cấp), cu-0..7 (khách), ic-s* (vị kem)
+const stallOf = up => { const s = Object.values(up || {}).reduce((a, b) => a + (b || 0), 0); return s >= 7 ? 'sh-store' : s >= 3 ? 'sh-kiosk' : 'sh-cart'; };
+export class ShopStreet extends Scene {
+  init() { this.ppl = []; this.prev = null; this.cols = {};
+    preloadArt(['home-bg', 'sh-cart', 'sh-kiosk', 'sh-store', ...Array.from({ length: 8 }, (_, i) => 'cu-' + i), ...Array.from({ length: 10 }, (_, i) => 'ic-s' + i)]); }
+  update(list) {
+    const solo = this.opt.solo;
+    this.ppl = solo ? list.filter(p => p.id === solo) : byJoin(list); this.cols = colorsOf(list);
+    if (!this.prev) { this.prev = {}; list.forEach(p => { this.prev[p.id] = p.score; }); return; }
+    const L = cells(solo ? 1 : this.ppl.length, this.w, this.h);
+    this.ppl.forEach((p, i) => { const d = p.score - (this.prev[p.id] ?? p.score); this.prev[p.id] = p.score;
+      if (d > 0) { const c = L(solo ? 0 : i), x = c.x + c.w * (solo ? 0.2 : 0.3), y = c.y + c.h * 0.35;
+        this.say(x, y, `+${d} 🪙`, '#ffd23f', clamp(c.h * 0.1, 18, 40)); this.burst(x, y, 14, { c: ['#ffd23f', '#fff3b0'], v0: 60, v1: 180, g: 260, r0: 2, r1: 4 }); if (!solo) this.sfx('coin'); } });
+  }
+  draw() {
+    const g = this.g, W = this.w, H = this.h, solo = !!this.opt.solo, n = this.ppl.length;
+    if (!this.cover('home-bg', 0.9, H)) { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#8fd8ff'); gr.addColorStop(0.6, '#bdf0ff'); gr.addColorStop(0.61, '#f6dc9c'); gr.addColorStop(1, '#eec779'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+    // màn chiếu: các quầy xếp 1 hàng trên bãi cát (≤4 em), 5–8 em thì 2 hàng
+    const cl = Math.min(4, Math.max(1, n)), rw = Math.ceil(Math.max(1, n) / 4), L = solo ? cells(1, W, H) : (i => ({ x: (i % cl) * W / cl, y: Math.floor(i / cl) * H / rw, w: W / cl, h: H / rw })), now = this.now();
+    this.ppl.forEach((p, i) => {
+      const c = L(solo ? 0 : i), e = p.eco || {}, q = (Array.isArray(e.q) ? e.q : Object.values(e.q || {})).slice(0, 4);
+      const base = c.y + c.h * (solo ? 0.97 : 0.9), sh = Math.min(c.h * (solo ? 0.92 : 0.5), c.w * (solo ? 0.42 : 0.6));
+      const sx = c.x + c.w * (solo ? 0.2 : 0.3);
+      this.pic(stallOf(e.up), sx, base, sh) || this.drawSprite('🍦', sx, base - sh / 2, sh * 0.7);
+      // khách xếp hàng bên phải quầy
+      const cs = solo ? Math.min(c.h * 0.62, c.w * 0.17) : clamp(sh * 0.5, 26, 120), gap = solo ? cs * 0.95 : cs * 0.62;
+      q.forEach((cu, k) => {
+        const x = sx + sh * (solo ? 0.62 : 0.5) + cs * 0.3 + k * gap, bob = Math.abs(Math.sin(this.t * 3 + k + i)) * cs * 0.04;
+        if (x > c.x + c.w - cs * 0.3) return;
+        this.pic('cu-' + (cu.a % 8), x, base - bob, cs) || this.drawSprite('🐰', x, base - cs / 2, cs * 0.8);
+        // bong bóng gọi món + vòng kiên nhẫn
+        const o = Array.isArray(cu.o) ? cu.o : Object.values(cu.o || {}), dn = Array.isArray(cu.d) ? cu.d : Object.values(cu.d || {}), left = clamp(1 - (now - cu.t0) / (cu.pat || 40000), 0, 1);
+        const bs = cs * 0.34, bw = o.length * bs * 0.9 + bs * 0.5, by = base - cs * 1.02 - bs * 0.75;
+        g.fillStyle = 'rgba(255,255,255,.95)'; this.rr(x - bw / 2, by - bs * 0.62, bw, bs * 1.24, bs * 0.45); g.fill();
+        g.lineWidth = 3; g.strokeStyle = left < 0.3 ? '#ef4444' : left < 0.6 ? '#f59e0b' : '#22c55e'; g.stroke();
+        const used = [...dn];
+        o.forEach((f, j) => { const ui = used.indexOf(f), done = ui >= 0; if (done) used.splice(ui, 1);
+          this.pic('ic-s' + f, x - bw / 2 + bs * 0.7 + j * bs * 0.9, by, bs, { ay: 0.5, alpha: done ? 0.35 : 1 }); });
+        g.fillStyle = 'rgba(0,0,0,.18)'; this.rr(x - bw / 2 + 4, by + bs * 0.72, bw - 8, 5, 3); g.fill();
+        g.fillStyle = left < 0.3 ? '#ef4444' : left < 0.6 ? '#f59e0b' : '#22c55e'; this.rr(x - bw / 2 + 4, by + bs * 0.72, (bw - 8) * left, 5, 3); g.fill();
+      });
+      if (!solo) this.label(sx, base + Math.min(18, c.h * 0.07), `${p.avatar} ${p.name} · ${p.score} 🪙`, { size: clamp(c.w * 0.05, 12, 20), maxW: c.w * 0.9, border: this.cols[p.id] });
+      else this.label(c.x + c.w - 70, c.y + 22, `🍨 ${e.stock ?? 0} · 🪙 ${e.cash ?? 0}`, { size: 16 });
+    });
+    if (!n) this.label(W / 2, H / 2, 'Waiting for players…', { size: 24 });
+  }
+}
+
+// =================== 🛡️ THỦ THÀNH (cô 18/12): nhà + hàng rào + tháp, cứ 2 phút 1 đợt quái từ bên phải ===================
+// art: bg-defend, df-house, df-wood/stone/iron, df-archer/cannon/magic, df-rubble, mo-slime/goblin/bat/ogre, df-arrow/ball/bolt, df-poof
+const BT = 7; // giây diễn 1 trận
+export class DefendField extends Scene {
+  init() { this.ppl = []; this.cols = {}; this.k = null; this.bt = null; this.snap = {}; this.res = {};
+    preloadArt(['bg-defend', 'df-house', 'df-rubble', 'df-poof', ...Object.values(DEF.WALLS).map(x => x.img), ...Object.values(DEF.TOWERS).flatMap(x => [x.img, x.shot]), ...Object.values(DEF.MON).map(x => x.img)]); }
+  update(list, startedAt) {
+    const solo = this.opt.solo;
+    this.ppl = solo ? list.filter(p => p.id === solo) : byJoin(list); this.cols = colorsOf(list); this.startedAt = startedAt;
+    this.ppl.forEach(p => { const r = p.eco?.res; if (r && this.bt && r.k === this.bt.k && !this.res[p.id]) this.res[p.id] = r; });
+  }
+  step() {
+    if (!this.startedAt) return;
+    const now = this.now(), k = waveNo(this.startedAt, now);
+    if (this.k === null) { this.k = k; if (k > 0 && now - waveAt(this.startedAt, k) < BT * 1000) this.begin(k, (now - waveAt(this.startedAt, k)) / 1000); return; }
+    if (k > this.k) { this.k = k; this.begin(k, 0); }
+    if (this.bt && this.t - this.bt.t0 > BT) this.bt = null;
+  }
+  begin(k, off) {
+    this.bt = { k, t0: this.t - off, mons: waveMonsters(k) }; this.res = {}; this.snap = {};
+    this.ppl.forEach(p => { this.snap[p.id] = JSON.parse(JSON.stringify(p.eco || {})); const r = p.eco?.res; if (r && r.k === k) this.res[p.id] = r; });
+    if (off < 0.5) { this.say(this.w / 2, this.h * 0.3, `👾 WAVE ${k}!`, '#ff5d5d', clamp(this.h * 0.12, 26, 70), { life: 1.8 }); this.sfx('robbed'); this.shake(6, 0.4); }
+  }
+  draw() {
+    const g = this.g, W = this.w, H = this.h, solo = !!this.opt.solo, n = this.ppl.length, L = cells(solo ? 1 : n, W, H);
+    if (!n) { g.fillStyle = '#9be37a'; g.fillRect(0, 0, W, H); this.label(W / 2, H / 2, 'Waiting for players…', { size: 24 }); return; }
+    this.ppl.forEach((p, i) => { const c = L(solo ? 0 : i); g.save(); g.beginPath(); g.rect(c.x, c.y, c.w, c.h); g.clip(); g.translate(c.x, c.y); this.cell(p, c.w, c.h, solo); g.restore();
+      if (!solo && n > 1) { g.strokeStyle = 'rgba(60,35,15,.55)'; g.lineWidth = 3; g.strokeRect(c.x + 1.5, c.y + 1.5, c.w - 3, c.h - 3); } });
+    // đồng hồ đợt sau
+    if (this.startedAt && !this.bt) {
+      const nx = waveAt(this.startedAt, (this.k ?? 0) + 1), s = Math.max(0, Math.ceil((nx - this.now()) / 1000));
+      this.label(W / 2, solo ? 16 : 22, `👾 Wave ${(this.k ?? 0) + 1} in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, { size: solo ? 14 : clamp(H * 0.045, 16, 26), bg: s <= 10 ? '#ffd6d6' : 'rgba(255,255,255,.94)', c: s <= 10 ? '#b91c1c' : '#2b1a10' });
+    }
+  }
+  cell(p, w, h, solo) {
+    const g = this.g, bt = this.bt, tt = bt ? this.t - bt.t0 : -1, live = p.eco || {}, snap = bt && tt < 4.3 ? (this.snap[p.id] || live) : live;
+    const ih = coverIn(this, 'bg-defend', w, h, 1);
+    if (!ih) { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#9fdcff'); gr.addColorStop(0.5, '#c9f1ff'); gr.addColorStop(0.51, '#8bd26a'); gr.addColorStop(1, '#5fb246'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
+    const gy = ih ? h - ih * 0.2 : h * 0.88, u = Math.min(h, w * 0.6), hx = w * 0.12;
+    const walls = (Array.isArray(snap.walls) ? snap.walls : Object.values(snap.walls || {})), towers = (Array.isArray(snap.towers) ? snap.towers : Object.values(snap.towers || {}));
+    // nhà
+    const hit = bt && this.res[p.id]?.house && tt > 4.4 && tt < 5.4;
+    this.pic('df-house', hx, gy, u * 0.5, { sx: hit ? 1 + Math.sin(this.t * 60) * 0.03 : 1 }) || this.drawSprite('🏠', hx, gy - u * 0.22, u * 0.4);
+    // tháp (sau hàng rào)
+    const tX = j => w * 0.28 + j * w * 0.075;
+    towers.forEach((t, j) => { const T = DEF.TOWERS[t]; if (T) this.pic(T.img, tX(j), gy - h * 0.03, u * 0.42) || this.drawSprite(T.e, tX(j), gy - u * 0.2, u * 0.3); });
+    // hàng rào: walls[0] ở ngoài cùng (bên phải)
+    const nW = walls.length, wX = j => w * 0.5 + (nW - 1 - j) * w * 0.065;
+    walls.forEach((wl, j) => { const Wd = DEF.WALLS[wl.k]; if (!Wd) return; const cr = wl.hp < Wd.hp;
+      this.pic(Wd.img, wX(j), gy + h * 0.01, u * (wl.k === 'iron' ? 0.3 : wl.k === 'stone' ? 0.26 : 0.22), { filter: cr ? 'brightness(.8) sepia(.3)' : 'none' }) || this.drawSprite(Wd.e, wX(j), gy - u * 0.1, u * 0.2);
+      if (cr) this.label(wX(j), gy - u * 0.32, `❤️${wl.hp}`, { size: clamp(u * 0.06, 9, 14) }); });
+    if (bt) { const sw = this.snap[p.id]?.walls, s0 = Array.isArray(sw) ? sw : Object.values(sw || {}), n0 = s0.length;
+      this.battle(p, w, h, gy, u, tt, towers, n0 ? w * 0.5 + (n0 - 1) * w * 0.065 + w * 0.04 : w * 0.2, tX, hx); }
+    // tên + tim
+    const e = live, hearts = e.hearts ?? DEF.HEARTS;
+    this.label(w * 0.5, h - Math.min(14, h * 0.05), `${solo ? '' : p.avatar + ' ' + p.name + ' · '}${'❤️'.repeat(Math.max(0, hearts))}${'🖤'.repeat(Math.max(0, DEF.HEARTS - hearts))} · 🪙 ${e.cash ?? 0}`, { size: clamp(u * 0.07, 11, 18), maxW: w * 0.95, border: this.cols[p.id] });
+  }
+  battle(p, w, h, gy, u, tt, towers, front, tX, hx) {
+    const g = this.g, mons = this.bt.mons, S = mons.reduce((s, m) => s + DEF.MON[m].hp, 0), D = towerDmg({ towers }), r = this.res[p.id];
+    const kills = towers.length ? Math.min(mons.length, Math.round(mons.length * Math.min(1, D / Math.max(1, S)))) : 0;
+    mons.forEach((m, j) => {
+      const M = DEF.MON[m], delay = j * 0.22, sz = u * (m === 'ogre' ? 0.34 : m === 'bat' ? 0.17 : 0.2), stopX = front + (j % 4) * w * 0.035 + w * 0.02;
+      const lose = r && !r.safe && tt > 4.4, end = r && r.safe && tt > 4.6;
+      let x = Math.max(stopX, w * 1.06 - (tt - delay) * w * 0.25); if (lose) x = lerp(stopX, hx + u * 0.18, clamp((tt - 4.4) / 0.8, 0, 1)); const y = m === 'bat' ? gy - u * 0.3 + Math.sin(this.t * 6 + j) * 6 : gy;
+      const dieAt = j < kills ? 0.9 + (j / Math.max(1, kills)) * 2.6 : 99;
+      if (tt < delay) return;
+      if (tt >= dieAt) { const k = tt - dieAt; if (k < 0.45) this.pic('df-poof', x, y, sz * 1.1, { alpha: 1 - k / 0.45 }); return; }
+      // phát bắn từ tháp tới quái
+      if (tt > dieAt - 0.4 && towers.length) { const T = DEF.TOWERS[towers[j % towers.length]], k = (tt - (dieAt - 0.4)) / 0.4, sx = tX(j % towers.length), sy = gy - u * 0.38;
+        this.pic(T.shot, lerp(sx, x, k), lerp(sy, y - sz * 0.5, k) - Math.sin(k * Math.PI) * u * 0.15, u * 0.08, { ay: 0.5 }) || this.drawSprite('•', lerp(sx, x, k), lerp(sy, y, k), 10); }
+      const atk = x <= stopX + 1 && !lose, hop = atk ? Math.abs(Math.sin(this.t * 10 + j)) * sz * 0.15 : Math.abs(Math.sin(this.t * 8 + j)) * sz * 0.06;
+      if (tt > 5.6 && lose) return; // quái phá xong thì chạy mất
+      if (end) { const k = tt - 4.6 - (j % 5) * 0.08; if (k < 0.45) this.pic('df-poof', x, y, sz * 1.1, { alpha: 1 - Math.max(0, k) / 0.45 }); return; } // rào chặn được → quái tan
+      this.pic(M.img, x, y - hop, sz) || this.drawSprite(M.e, x, y - sz / 2 - hop, sz * 0.8);
+    });
+    if (tt > 4.4 && r) {
+      if (!r._fx) { r._fx = 1; if (r.safe) { this.sfx('jackpot'); } else { this.sfx('boom'); this.shake(8, 0.5); } }
+      this.label(w * 0.5, h * 0.3, r.safe ? `🛡️ SAFE! +${r.bonus} 🪙` : '💥 Ouch! −1 ❤️', { size: clamp(u * 0.11, 14, 34), bg: r.safe ? '#c8f7c5' : '#ffd0d0', c: r.safe ? '#166534' : '#991b1b' });
+    }
   }
 }
