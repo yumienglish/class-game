@@ -1,7 +1,7 @@
 import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, flavourOf, artUrl } from './scenes2d.js?v=20';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, flavourOf, artUrl } from './scenes2d.js?v=22';
 import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=4';
 import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, STARTER } from './eco.js?v=7';
 
@@ -178,7 +178,7 @@ class DrawPad {
 }
 // ---- 🌋 Dung nham: cả lớp xây 1 tháp (tổng điểm = số khối); dung nham do máy cô tính, dâng nhanh dần ----
 const LAVA_HEAD = 8, LAVA_R0 = 2, LAVA_R1 = 5, LAVA_WRONG = 0.5; // khối / em / phút: đầu giờ → cuối giờ; mỗi câu sai +0.5
-const lavaInfo = (game, list) => ({ tower: list.reduce((s, p) => s + p.score, 0), lava: game?.lava ? game.lava.h : -LAVA_HEAD });
+const lavaInfo = (game, list) => ({ tower: list.reduce((s, p) => s + p.score, 0), lava: game?.lava ? game.lava.h : -LAVA_HEAD, w: game?.lava?.w ?? null });
 // ---- ⚔️ Đấu loại 1-1: dùng chung round (câu hỏi do máy cô phát) với Sinh tồn; game.duel = { r, pairs ['a|b'], w {id: điểm trận}, out {id: true} } ----
 const DU_WIN = 2, DU_BOUT = 5, DU_MATCH = 30, DU_CHAMP = 100;
 const duPairs = D => toArr(D?.pairs).map(x => String(x).split('|')).map(([a, b]) => [a, b || null]);
