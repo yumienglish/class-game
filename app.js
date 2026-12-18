@@ -1,8 +1,8 @@
 import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, flavourOf, artUrl } from './scenes2d.js?v=16';
-import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=2';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, flavourOf, artUrl } from './scenes2d.js?v=17';
+import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=3';
 import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, STARTER } from './eco.js?v=7';
 
 const $app = document.getElementById('app');
@@ -1856,8 +1856,10 @@ function playerGame(pin) {
   // ----- 🦄 Đua thú / 🍦 Tháp kem -----
   async function animalRun() {
     phase = 'hit'; streak++;
-    const bonus = streak % 3 === 0, n = bonus ? 2 : 1, stage = $('#stage'), ai = AVATARS.indexOf(myInfo().avatar);
-    stage.innerHTML = `<div class="hitfx run"><span>${ai >= 0 ? `<img class="hfimg" src="${artUrl('an-' + ai)}" alt="${myInfo().avatar}">` : myInfo().avatar}</span><b>${bonus ? '🥕 Carrot boost! +2' : 'Run! +1'}</b>${bonus ? '<small>🔥 3 in a row</small>' : ''}</div>`;
+    const ps = playersOf(game), mine = myInfo().score, lead = Math.max(...ps.map(p => p.score));
+    const lucky = streak % 3 !== 0 && ps.length > 1 && ps.every(p => p.id === me || p.score >= mine) && lead - mine >= 4; // 🍀 C2: em về cuối, kém ≥4 bước → +2 để đua sát nút
+    const bonus = streak % 3 === 0, n = bonus || lucky ? 2 : 1, stage = $('#stage'), ai = AVATARS.indexOf(myInfo().avatar);
+    stage.innerHTML = `<div class="hitfx run"><span>${ai >= 0 ? `<img class="hfimg" src="${artUrl('an-' + ai)}" alt="${myInfo().avatar}">` : myInfo().avatar}</span><b>${bonus ? '🥕 Carrot boost! +2' : lucky ? '🍀 Lucky clover! +2' : 'Run! +1'}</b>${lucky ? '<small>Catch up! 💨</small>' : ''}${bonus ? '<small>🔥 3 in a row</small>' : ''}</div>`;
     sfx(bonus ? 'magic' : 'hit');
     await changeScore(s => Math.min(GOAL, s + n));
     autoNext(stage, 650);
