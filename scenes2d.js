@@ -380,7 +380,7 @@ export class BossFight extends Scene {
       if (B.laugh > 0) { y -= Math.abs(Math.sin(B.laugh * Math.PI * 3)) * G.bh * 0.04; }
       if (dy) { const k = dy.t / 1.3; rot = Math.sin(k * 30) * 0.15 * (1 - k); sz *= 1 - k * 0.35; alpha = 1 - k * k; y += k * G.bh * 0.2; }
       // bóng + hào quang đỏ
-      g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(G.bx, floor + 4, G.bh * 0.42 * (e < 1 ? e : 1), G.bh * 0.07, 0, 0, 7); g.fill();
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(G.bx, floor + 4, G.bh * 0.42 * Math.max(0, Math.min(1, e)), G.bh * 0.07, 0, 0, 7); g.fill();
       const gr = g.createRadialGradient(x, y - sz * 0.5, sz * 0.15, x, y - sz * 0.5, sz * 0.75);
       gr.addColorStop(0, `rgba(255,60,90,${0.3 * alpha})`); gr.addColorStop(1, 'rgba(255,60,90,0)');
       g.fillStyle = gr; g.beginPath(); g.arc(x, y - sz * 0.5, sz * 0.75, 0, 7); g.fill();
