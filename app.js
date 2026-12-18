@@ -1,8 +1,8 @@
 import { connect } from './backend.js?v=2';
 import { sfx, music, musicSpeed, controls } from './sound.js?v=5';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, flavourOf, artUrl } from './scenes2d.js?v=13';
-import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm } from './eco.js?v=5';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, flavourOf, artUrl } from './scenes2d.js?v=14';
+import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul } from './eco.js?v=6';
 
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1862,7 +1862,7 @@ function playerGame(pin) {
     else sceneOf($('#ecotop'), DefendField, { solo: me, minH: 230, maxH: 230, reserve: 9999 })?.update(list, game.startedAt, game.duration, ecoTab === 'build' ? ecoSpot : null);
     const ps = $('#pscore'); if (ps && ps.textContent !== `🪙 ${eco.cash}`) ps.textContent = `🪙 ${eco.cash}`;
     const pn = $('#ecopane'); if (!pn || ecoTab === 'q') return;
-    const sig = JSON.stringify([ecoTab, eco.cash, eco.stock, eco.up, (eco.q || []).map(c => [c.id, c.d.length]), eco.walls, eco.towers, eco.house, eco.res?.k, ecoSel, ecoSpot, waveNo(game.startedAt, now)]);
+    const sig = JSON.stringify([ecoTab, eco.cash, eco.stock, eco.up, (eco.q || []).map(c => [c.id, c.d.length]), eco.walls, eco.towers, eco.house, eco.res?.k, ecoSel, ecoSpot, eco.spells, eco.rep, waveNo(game.startedAt, now)]);
     if (sig !== ecoSig) { ecoSig = sig; pn.innerHTML = ecoTab === 'serve' ? serveHtml() : ecoTab === 'up' ? upHtml() : buildHtml(); }
     if (ecoTab === 'serve') pn.querySelectorAll('.pat b').forEach(b => { const c = eco.q.find(x => x.id === +b.dataset.c); if (c) { const l = Math.max(0, 1 - (now - c.t0) / c.pat); b.style.width = l * 100 + '%'; b.className = l < 0.3 ? 'low' : l < 0.6 ? 'mid' : ''; } });
   }
@@ -1889,7 +1889,8 @@ function playerGame(pin) {
     }).join('')}</div><div class="stockln">🪙 <b>${eco.cash}</b> coins to spend · 😋 ${eco.srv} customers served</div>`;
   }
   function buildHtml() {
-    const now = api.now(), k = waveNo(game.startedAt, now), K = bossWave(game.duration), nx = k + 1, boss = nx >= K, wi = waveInfo(nx, boss);
+    const now = api.now(), k = waveNo(game.startedAt, now), K = bossWave(game.duration), nx = k + 1, boss = nx >= K, hm = hpMul({ towers: eco.towers, walls: eco.walls }, nx), wi = waveInfo(nx, boss, hm);
+    const stars = l => '★'.repeat(l || 1) + '☆'.repeat(LV.max - (l || 1));
     const fight = eco.res && eco.res.k === k && now < waveAt(game.startedAt, k) + (eco.res.dur + 2) * 1000;
     const MI = { slime: '🟢', bat: '🦇', goblin: '👺', mole: '🐀', ogre: '👹', boss: '🐉' };
     const sp = ecoSpot, isW = sp?.t === 'w';
@@ -1901,14 +1902,26 @@ function playerGame(pin) {
     };
     const ts = towerList(eco.towers), ws = wallList(eco.walls), here = sp ? (isW ? ws.find(w => w.s === sp.s) : ts.find(t => t.s === sp.s)) : null;
     const spotHtml = !sp ? `<div class="defnote tapmap">👆 <b>Tap the map!</b><br>⭕ = tower spot (next to the road) · 🪵 posts = fence spot (across the road)<br><small>Towers at a bend shoot two roads. Put a fence where your towers can shoot.</small></div>`
-      : `<div class="bhead">${isW ? '🧱 Fence spot' : '🏹 Tower spot'} ${sp.s + 1} <small>${here ? (isW ? `now: ${DEF.WALLS[here.k].name} ❤️ ${here.hp}/${DEF.WALLS[here.k].hp}` : `now: ${DEF.TOWERS[here.k].name}`) : 'empty'}</small> <button class="spx" data-x="1">✖</button></div>
+      : `<div class="bhead">${isW ? '🧱 Fence spot' : '🏹 Tower spot'} ${sp.s + 1} <small>${here ? (isW ? `now: ${DEF.WALLS[here.k].name} ❤️ ${here.hp}/${DEF.WALLS[here.k].hp}` : `now: ${DEF.TOWERS[here.k].name} <span class="lvst">${stars(here.l)}</span>`) : 'empty'}</small> <button class="spx" data-x="1">✖</button></div>
+        ${!isW && here ? upHtmlT(here) : ''}
+        ${!isW && here ? '<div class="bsub">…or change to a bigger tower (starts at ★):</div>' : ''}
         <div class="ugrid three">${Object.entries(isW ? DEF.WALLS : DEF.TOWERS).map(([kk, X]) => card(kk, X)).join('')}</div>`;
-    const hp = eco.house, R = DEF.REPAIR;
+    const hp = eco.house, R = { ...DEF.REPAIR, c: repairCost(eco.rep) };
+    const spells = `<div class="bhead">✨ Magic for the next wave <small>used once · works by itself</small></div><div class="ugrid two">${Object.entries(SPELLS).map(([kk, X]) => { const have = eco.spells?.[kk], c = X.c(nx);
+      return `<div class="ucard spell"><span class="spe">${X.e}</span><b>${X.name}</b><small>${X.txt}</small><button class="buy" data-sp="${kk}" ${!have && eco.cash >= c ? '' : 'disabled'}>${have ? '✅ Ready' : `🪙 ${c}`}</button></div>`; }).join('')}</div>`;
     return `<div class="defnote ${hp > 60 ? 'good' : 'bad'}"><span>🏠 House</span><i class="hbar"><b style="width:${hp}%" class="${hp <= 30 ? 'low' : hp <= 60 ? 'mid' : ''}"></b></i><b>${hp}/${DEF.HOUSE}</b>
         <button class="buy rep" data-r="1" ${hp < DEF.HOUSE && eco.cash >= R.c ? '' : 'disabled'}>🔧 +${R.hp} · 🪙${R.c}</button></div>
-      <div class="defnote ${boss ? 'bad' : ''}">${fight ? '⚔️ Battle on! New things join the NEXT wave.<br>' : ''}${boss ? '👑 BOSS WAVE' : '👾 Wave ' + nx}: ${Object.entries(wi.c).map(([m, n]) => `${MI[m]}×${n}`).join(' ')}<br><small>🦇 Bats fly straight over the map to your house. 🐀 Moles dig under the road and pop out of the hole at the bottom.</small></div>
+      <div class="defnote ${boss ? 'bad' : ''}">${fight ? '⚔️ Battle on! New things join the NEXT wave.<br>' : ''}${boss ? '👑 BOSS WAVE' : '👾 Wave ' + nx}: ${Object.entries(wi.c).map(([m, n]) => `${MI[m]}×${n}`).join(' ')}<br><span class="mpow">💪 Monster power ×${hm}</span> <small>– stronger defense = stronger monsters!</small><br><small>🦇 Bats fly straight over the map to your house. 🐀 Moles dig under the road and pop out of the hole at the bottom.</small></div>
       ${spotHtml}
+      ${spells}
       <div class="defcount">🏹 Towers ${ts.length}/${DEF.MAX_TOWERS} · 🧱 Fences ${ws.length}/${DEF.MAX_WALLS}</div>`;
+  }
+  // ⬆️ nâng cấp tháp ở ô đang chọn
+  function upHtmlT(t) {
+    const c = upCost(t.k, t.l), A = tStat(t.k, t.l), B = c ? tStat(t.k, t.l + 1) : null, T = DEF.TOWERS[t.k];
+    return `<div class="upbox">${img(T.img)}<div><b>${T.name} <span class="lvst">${'★'.repeat(t.l || 1)}</span></b>
+      <small>⚔️ ${Math.round(A.dmg)}${B ? ` → <b>${Math.round(B.dmg)}</b> · range +` : ' · MAX level!'}</small></div>
+      ${c ? `<button class="buy upb" data-up="1" ${eco.cash >= c ? '' : 'disabled'}>⬆️ Level ${(t.l || 1) + 1}<br>🪙 ${c}</button>` : '<span class="maxl">🏆 MAX</span>'}</div>`;
   }
   function ecoClick(e) {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
@@ -1920,9 +1933,19 @@ function playerGame(pin) {
       if (pr == null || eco.cash < pr) return;
       eco.cash -= pr; eco.up[k] = l + 1; sfx('magic'); toast(`${U.e} ${U.name} ${'★'.repeat(l + 1)}!`, 1500);
       if (l + 1 >= 2) feed(`🛒 ${who(myInfo())} upgraded: ${U.name} ${'★'.repeat(l + 1)}`, null, 'got');
+    } else if (b.dataset.up) {
+      const t = towerList(eco.towers).find(q => q.s === ecoSpot?.s), c = t && ecoSpot.t === 't' ? upCost(t.k, t.l) : null;
+      if (!c || eco.cash < c) return;
+      eco.cash -= c; eco.towers = towerList(eco.towers).map(q => q.s === t.s ? { ...q, l: (q.l || 1) + 1 } : q); sfx('magic');
+      toast(`⬆️ ${DEF.TOWERS[t.k].name} ${'★'.repeat(t.l + 1)}!`, 1300); if (t.l + 1 >= 3) feed(`⭐ ${who(myInfo())} made a ${DEF.TOWERS[t.k].name} ★★★!`, null, 'got');
+    } else if (b.dataset.sp) {
+      const kk = b.dataset.sp, c = SPELLS[kk].c(waveNo(game.startedAt, api.now()) + 1); eco.spells = eco.spells || {};
+      if (eco.spells[kk] || eco.cash < c) return;
+      eco.cash -= c; eco.spells[kk] = 1; sfx('magic'); toast(`${SPELLS[kk].e} ${SPELLS[kk].name} ready for the next wave!`, 1500);
     } else if (b.dataset.r) {
-      if (eco.cash < DEF.REPAIR.c || eco.house >= DEF.HOUSE) return;
-      eco.cash -= DEF.REPAIR.c; eco.house = Math.min(DEF.HOUSE, eco.house + DEF.REPAIR.hp); sfx('magic'); toast(`🔧 House repaired! 🏠 ${eco.house}`, 1300);
+      const rc = repairCost(eco.rep);
+      if (eco.cash < rc || eco.house >= DEF.HOUSE) return;
+      eco.cash -= rc; eco.rep = (eco.rep || 0) + 1; eco.house = Math.min(DEF.HOUSE, eco.house + DEF.REPAIR.hp); sfx('magic'); toast(`🔧 House repaired! 🏠 ${eco.house}`, 1300);
     } else if (b.dataset.w || b.dataset.t) {
       const isW = !!b.dataset.w, kind = b.dataset.w || b.dataset.t, X = isW ? DEF.WALLS[kind] : DEF.TOWERS[kind], s = ecoSpot?.s;
       if (s == null || (ecoSpot.t === 'w') !== isW) return;
@@ -1963,12 +1986,13 @@ function playerGame(pin) {
       if (nx - now < 10000 && ecoWarn !== k + 1) { ecoWarn = k + 1; toast(k + 1 >= bossWave(game.duration) ? '👑 The BOSS comes in 10 seconds! Build now! 🔨' : `👾 Wave ${k + 1} in 10 seconds! Build now! 🔨`, 2500); sfx('robbed'); }
       // đúng giờ: chụp hàng rào / tháp / nhà → mô phỏng cả trận (cảnh trên điện thoại + màn chiếu phát lại y hệt)
       while (eco.lw < k && now >= waveAt(game.startedAt, eco.lw + 1)) {
-        const kk = ++eco.lw, boss = kk >= bossWave(game.duration), pre = { walls: eco.walls.map(w => ({ ...w })), towers: eco.towers.map(t => ({ ...t })), house: eco.house };
+        const kk = ++eco.lw, boss = kk >= bossWave(game.duration), pre0 = { walls: eco.walls.map(w => ({ ...w })), towers: eco.towers.map(t => ({ ...t })), house: eco.house, spells: { ...(eco.spells || {}) } }, pre = { ...pre0, hm: hpMul(pre0, kk) };
+        eco.spells = {};
         const r = new WaveSim(pre, kk, boss).run().result(), fell = r.house <= 0;
         eco.walls = r.walls; eco.house = fell ? DEF.REBUILD : r.house; eco.kills += r.kills;
         const bonus = r.dmg ? 0 : 5 * kk, gain = r.gold + bonus;
         eco.cash += gain; if (gain) changeScore(s => s + gain);
-        eco.res = { k: kk, boss, pre, dur: r.dur, kills: r.kills, gold: r.gold, bonus, dmg: r.dmg, fell, n: waveInfo(kk, boss).n };
+        eco.res = { k: kk, boss, pre, dur: r.dur, kills: r.kills, gold: r.gold, bonus, dmg: r.dmg, fell, n: waveInfo(kk, boss, pre.hm).n };
         const wait = Math.max(0, waveAt(game.startedAt, kk) + r.dur * 1000 + 600 - now), me2 = who(myInfo());
         setTimeout(() => {
           toast(fell ? `💥 Your house fell down!<br>It is rebuilt with ${DEF.REBUILD} ❤️. Try towers at the bends!` : r.dmg ? `😬 Wave ${kk}: ${r.kills}/${eco.res.n} monsters beaten · 🏠 −${r.dmg} ❤️<br>+${gain} 🪙 · Try towers at the bends!` : `🛡️ Wave ${kk} stopped! ${r.kills} monsters beaten<br>+${gain} 🪙`, 3200);

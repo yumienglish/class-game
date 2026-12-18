@@ -173,3 +173,16 @@ body.defmode .hplay > .sub, body.defmode .htitle { color: #fff; text-shadow: 0 2
 @keyframes tappulse { 50% { box-shadow: 0 0 0 5px rgba(245, 158, 11, .25); } }
 .defcount { text-align: center; font-weight: 800; color: #8a5a2b; font-size: .85rem; margin: 6px 0 2px; }
 .bhead .spx { float: right; border: 0; background: #f3e1c7; color: #6b3f1d; border-radius: 10px; font-size: .9rem; padding: 2px 9px; cursor: pointer; }
+/* v4: nâng cấp tháp, phép, sức quái */
+.ugrid.two { grid-template-columns: 1fr 1fr; }
+.lvst { color: #f59e0b; letter-spacing: 1px; }
+.upbox { display: flex; align-items: center; gap: 8px; background: #fff7d6; border: 3px solid #f59e0b; border-radius: 16px; padding: 6px 8px; margin-bottom: 6px; }
+.upbox img { height: 58px; width: auto; }
+.upbox > div { flex: 1; display: flex; flex-direction: column; line-height: 1.15; }
+.upbox > div > b { font-family: 'Lilita One', sans-serif; font-weight: 400; color: #4a2a12; font-size: 1.05rem; }
+.upbox small { color: #8a5a2b; font-weight: 800; }
+.upbox .upb { font-size: 1rem; line-height: 1.15; padding: 6px 12px; white-space: nowrap; }
+.upbox .maxl { font-family: 'Lilita One', sans-serif; color: #b45309; }
+.bsub { font-size: .8rem; font-weight: 800; color: #8a5a2b; margin: 2px 2px 4px; }
+.ucard.spell .spe { font-size: 2.3rem; line-height: 1.1; }
+.mpow { font-family: 'Lilita One', sans-serif; color: #b91c1c; }

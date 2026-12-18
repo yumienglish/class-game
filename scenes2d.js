@@ -1,5 +1,5 @@
 // 🐙 Boss / 💣 Bom / 🪢 Kéo co – cảnh 2D vẽ bằng canvas cho màn chiếu của cô (cùng kiểu race2d.js)
-import { DEF, MAP, PATH, DIG_PT, pathAt, towerList, wallList, waveNo, waveAt, bossWave, WaveSim, underground } from './eco.js?v=5';
+import { DEF, MAP, PATH, DIG_PT, pathAt, towerList, wallList, tStat, waveNo, waveAt, bossWave, WaveSim, underground } from './eco.js?v=6';
 const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 const FONT = '"Lilita One","Baloo 2",system-ui,sans-serif', FW = 400;
 const PAL = ['#ff4d6d', '#14b8a6', '#ff9f1c', '#5b6cff', '#c04cfd', '#2fbf4a', '#ff6b35', '#1e90ff', '#e84393', '#00a6a6', '#f4c20d', '#8e5cff'];
@@ -1393,6 +1393,10 @@ export class DefendField extends Scene {
       if (e.k === 'cannon') { this.ring(x, y + u * 0.03, u * T.splash, '#ffb703', 0.35, 5); this.sfx('hit'); } }
     else if (e.kind === 'leak') { const [x, y] = this.scr(G, HOUSE_PT[0], HOUSE_PT[1] - 0.12); this.say(x, y, `−${e.d} ❤️`, '#ff4d4d', clamp(u * 0.08, 13, 30), { life: 1 }); this.burst(x, y, 12, { c: ['#ff4d4d', '#ffd166'], v0: 60, v1: 160 }); this.shake(4, 0.25); this.sfx('robbed'); }
     else if (e.kind === 'wallbreak') { const [x, y] = this.scr(G, e.px, e.py); this.tmp.push({ img: 'df-rubble', x, y: y + u * 0.03, h: u * 0.08, t: this.t, life: 2.5 }); this.burst(x, y - u * 0.03, 18, { c: ['#8b5a2b', '#bbb', '#6b4423'], v0: 50, v1: 180, g: 400 }); this.sfx('boom'); }
+    else if (e.kind === 'freeze') { this.say(G.x + G.w / 2, G.y + G.h * 0.4, '❄️ FREEZE!', '#bfefff', clamp(u * 0.12, 16, 48), { life: 1.4 }); this.flashC = '190,235,255'; this.flash = Math.max(this.flash, 0.5); this.sfx('magic'); }
+    else if (e.kind === 'boom') { const [x, y] = this.scr(G, e.px, e.py); this.ring(x, y, u * 0.2, '#ff7b00', 0.5, 10); this.ring(x, y, u * 0.14, '#ffd60a', 0.4, 6);
+      this.burst(x, y, 40, { c: ['#ff7b00', '#ffd60a', '#ff3d00', '#5a3a2a'], v0: 60, v1: 260, g: 260, r0: 2, r1: 6 }); this.burst(x, y, 12, { c: '#888', kind: 'smoke', v0: 20, v1: 60, g: -20, r0: 6, r1: 12, grow: 2, l0: 0.8, l1: 1.4 });
+      this.say(x, y - u * 0.12, '☄️ BOOM!', '#ffb703', clamp(u * 0.1, 14, 40), { life: 1.1 }); this.shake(9, 0.45); this.sfx('boom'); }
     else if (e.kind === 'boss') { this.say(G.x + G.w / 2, G.y + G.h * 0.3, '👑 BOSS!', '#c084fc', clamp(u * 0.14, 18, 56), { life: 1.6 }); this.shake(8, 0.5); }
   }
   // em bấm vào bản đồ điện thoại → ô tháp {t:'t', s} hoặc điểm chắn rào {t:'w', s}
@@ -1477,7 +1481,7 @@ export class DefendField extends Scene {
       const pul = 0.5 + 0.5 * Math.sin(this.t * 4);
       MAP.TS.forEach(([sx, sy], s) => { if (towers.some(t => t.s === s)) return; const [x, y] = P(sx, sy - 0.006), r = Math.max(7, u * 0.028); g.globalAlpha = 0.7 + 0.3 * pul; g.fillStyle = '#22c55e'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
         g.fillStyle = '#fff'; g.font = `${FW} ${r * 1.7}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('+', x, y + r * 0.08); g.globalAlpha = 1; g.textBaseline = 'alphabetic'; });
-      if (sel?.t === 't' && MAP.TS[sel.s]) { const [sx, sy] = MAP.TS[sel.s], t = towers.find(q => q.s === sel.s), R = DEF.TOWERS[t?.k || sel.k || 'archer'].range, [x, y] = P(sx, sy);
+      if (sel?.t === 't' && MAP.TS[sel.s]) { const [sx, sy] = MAP.TS[sel.s], t = towers.find(q => q.s === sel.s), R = tStat(t?.k || 'archer', t?.l).range, [x, y] = P(sx, sy);
         g.fillStyle = 'rgba(255,255,255,.16)'; g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2; g.setLineDash([6, 5]); g.beginPath(); g.arc(x, y, R * u, 0, 7); g.fill(); g.stroke(); g.setLineDash([]);
         g.strokeStyle = '#ffd23f'; g.lineWidth = 3 + pul * 2; g.beginPath(); g.ellipse(x, y, u * PAD_RX * 1.15, u * PAD_RY * 1.3, 0, 0, 7); g.stroke(); }
       if (sel?.t === 'w' && MAP.WS[sel.s]) { const [sx, sy] = MAP.WS[sel.s], [x, y] = P(sx, sy); g.strokeStyle = `rgba(255,210,63,${0.6 + 0.4 * pul})`; g.lineWidth = Math.max(3, u * 0.018); g.lineCap = 'round'; g.beginPath(); g.moveTo(x - MAP.PW * 0.7 * u, y); g.lineTo(x + MAP.PW * 0.7 * u, y); g.stroke(); }
@@ -1487,8 +1491,12 @@ export class DefendField extends Scene {
       items.push([hy, () => { this.pic(house <= DEF.HOUSE / 2 ? 'df-house2' : 'df-house', hx + shake, hy, hh) || this.pic('df-house', hx, hy, hh) || this.drawSprite('🏠', hx, hy - hh * 0.45, hh * 0.8);
         this.bar(hx, Math.max(hy - hh - u * 0.03, 16), u * 0.24, Math.max(5, u * 0.028), house / DEF.HOUSE, `🏠 ${Math.round(house)}`); }]); }
     // tháp
-    towers.forEach(t => { const T = DEF.TOWERS[t.k]; if (!T || !t.p) return; const [x, y] = P(t.p[0], t.p[1]), rec = S && t.cd > T.cd - 0.15 ? 1 - (T.cd - t.cd) / 0.15 * 0.06 : 1;
-      items.push([y, () => this.pic(T.img, x, y + u * 0.012, u * TOWER_H, { sy: rec }) || this.drawSprite(T.e, x, y - u * 0.1, u * 0.16)]); });
+    towers.forEach(t => { const T = DEF.TOWERS[t.k]; if (!T || !t.p) return; const l = t.l || 1, cd = t.T?.cd ?? T.cd, [x, y] = P(t.p[0], t.p[1]), rec = S && t.cd > cd - 0.15 ? 1 - (cd - t.cd) / 0.15 * 0.06 : 1, th = u * TOWER_H * (1 + 0.12 * (l - 1));
+      items.push([y, () => {
+        if (l >= 3) { const gl = g.createRadialGradient(x, y - th * 0.45, 0, x, y - th * 0.45, th * 0.7); gl.addColorStop(0, `rgba(255,215,80,${0.45 + 0.15 * Math.sin(this.t * 4 + t.s)})`); gl.addColorStop(1, 'rgba(255,215,80,0)'); g.fillStyle = gl; g.beginPath(); g.arc(x, y - th * 0.45, th * 0.7, 0, 7); g.fill(); }
+        this.pic(T.img, x, y + u * 0.012, th, { sy: rec }) || this.drawSprite(T.e, x, y - u * 0.1, u * 0.16);
+        if (l > 1) { const fs = Math.max(9, u * 0.045); g.font = `${FW} ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = '#7a4a00'; const st = '★'.repeat(l); g.strokeText(st, x, y - th - fs * 0.3); g.fillStyle = '#ffd23f'; g.fillText(st, x, y - th - fs * 0.3); g.textBaseline = 'alphabetic'; }
+      }]); });
     // hàng rào chắn ngang đường
     walls.forEach(wl => { const Wd = DEF.WALLS[wl.k]; if (!Wd || !wl.p) return; const [x, y] = P(wl.p[0], wl.p[1]), cr = wl.hp < (wl.max || Wd.hp), im = art(Wd.img);
       items.push([y + u * 0.01, () => { (im && this.pic(Wd.img, x, y + u * 0.02, 0, { scale: MAP.PW * 1.45 * u / im.naturalWidth, filter: cr ? `brightness(${0.75 + 0.25 * wl.hp / (wl.max || Wd.hp)}) sepia(.3)` : 'none' })) || this.drawSprite(Wd.e, x, y - u * 0.03, u * 0.1);
@@ -1502,12 +1510,12 @@ export class DefendField extends Scene {
         if (underground(m)) { // chuột chũi đang đào: ụ đất chạy dưới đường, tháp không bắn được
           const wob = Math.abs(Math.sin(this.t * 12 + m.id)) * u * 0.008;
           items.push([by, () => this.pic('df-molehill', bx, by + u * 0.015 - wob, u * 0.06) || this.drawSprite('🟤', bx, by - u * 0.02, u * 0.05)]); return; }
-        const hurt = S.ev.some(e => e.kind === 'hit' && S.t - e.t < 0.12 && e.ids?.includes(m.id));
+        const hurt = S.ev.some(e => e.kind === 'hit' && S.t - e.t < 0.12 && e.ids?.includes(m.id)), ice = S.t < S.frz;
         const fy = M.fly ? by - u * 0.1 + Math.sin(this.t * 6 + m.id) * u * 0.015 : by + u * 0.015;
-        const hop = m.st === 'atk' ? Math.abs(Math.sin(this.t * 10 + m.id)) * sz * 0.14 : Math.abs(Math.sin(this.t * 8 + m.id)) * sz * 0.06;
+        const hop = ice ? 0 : m.st === 'atk' ? Math.abs(Math.sin(this.t * 10 + m.id)) * sz * 0.14 : Math.abs(Math.sin(this.t * 8 + m.id)) * sz * 0.06;
         items.push([M.fly ? by + 0.5 : by, () => {
           if (M.fly) { g.fillStyle = 'rgba(0,0,0,.15)'; g.beginPath(); g.ellipse(bx, by + u * 0.01, sz * 0.35, sz * 0.1, 0, 0, 7); g.fill(); }
-          this.pic(M.img, bx, fy - hop, sz, { tint: '#ffffff', tintA: hurt ? 0.6 : 0, flip: m.face === 1 }) || this.drawSprite(M.e, bx, fy - sz / 2 - hop, sz * 0.8);
+          this.pic(M.img, bx, fy - hop, sz, { tint: hurt ? '#ffffff' : '#8fdcff', tintA: hurt ? 0.6 : ice ? 0.55 : 0, flip: m.face === 1 }) || this.drawSprite(M.e, bx, fy - sz / 2 - hop, sz * 0.8);
           if (m.hp < m.max) this.bar(bx, fy - sz - u * 0.02, Math.max(u * 0.06, sz * 0.6), Math.max(3, u * (M.boss ? 0.025 : 0.014)), m.hp / m.max); }]);
       });
     }
@@ -1523,6 +1531,11 @@ export class DefendField extends Scene {
         if (s.k === 'magic') { this.g.globalAlpha = 0.5; this.burst(x, y, 1, { c: '#d8b4fe', v0: 5, v1: 20, g: 0, l0: 0.2, l1: 0.35, r0: 2, r1: 4 }); this.g.globalAlpha = 1; }
         this.pic(T.shot, x, y, u * (s.k === 'cannon' ? 0.045 : s.k === 'magic' ? 0.04 : 0.035), { ay: 0.5, rot: s.k === 'cannon' ? 0 : ang + SHOT_ROT[s.k] }) || this.drawSprite(s.k === 'cannon' ? '⚫' : '➶', x, y, u * 0.04);
       });
+      // ☄️ thiên thạch đang rơi
+      S.ev.forEach(e => { if (e.kind !== 'meteor' || S.t < e.t || S.t > e.at) return; const k = clamp((S.t - e.t) / (e.at - e.t), 0, 1), [x1, y1] = P(e.px, e.py), x = lerp(x1 + u * 0.35, x1, k), y = lerp(y1 - u * 0.75, y1, k * k), r = u * 0.045;
+        g.strokeStyle = 'rgba(255,140,0,.45)'; g.lineWidth = r * 1.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(x + u * 0.12, y - u * 0.2); g.lineTo(x, y); g.stroke();
+        const fg = g.createRadialGradient(x, y, 0, x, y, r); fg.addColorStop(0, '#fff3b0'); fg.addColorStop(0.5, '#ff9f1c'); fg.addColorStop(1, '#c2410c'); g.fillStyle = fg; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+        g.strokeStyle = 'rgba(255,80,0,.8)'; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.ellipse(x1, y1, u * 0.2, u * 0.1, 0, 0, 7); g.stroke(); g.setLineDash([]); });
       // kết quả cuối trận
       if (S.done && S.r) { const r = S.r;
         this.label(w * 0.5, h * 0.5, r.fell ? '💥 The house fell!' : r.dmg ? `😬 ${r.kills}/${r.n} beaten · 🏠 −${r.dmg}` : `🛡️ SAFE! ${r.kills}/${r.n} beaten`, { size: clamp(u * 0.08, 13, 30), bg: r.dmg ? '#ffd0d0' : '#c8f7c5', c: r.dmg ? '#991b1b' : '#166534' }); }
