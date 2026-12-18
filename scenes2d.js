@@ -1,5 +1,5 @@
 // 🐙 Boss / 💣 Bom / 🪢 Kéo co – cảnh 2D vẽ bằng canvas cho màn chiếu của cô (cùng kiểu race2d.js)
-import { DEF, waveNo, waveAt, bossWave, wallX, towerX, WaveSim, underground } from './eco.js?v=4';
+import { DEF, MAP, PATH, DIG_PT, pathAt, towerList, wallList, waveNo, waveAt, bossWave, WaveSim, underground } from './eco.js?v=5';
 const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 const FONT = '"Lilita One","Baloo 2",system-ui,sans-serif', FW = 400;
 const PAL = ['#ff4d6d', '#14b8a6', '#ff9f1c', '#5b6cff', '#c04cfd', '#2fbf4a', '#ff6b35', '#1e90ff', '#e84393', '#00a6a6', '#f4c20d', '#8e5cff'];
@@ -1341,15 +1341,25 @@ export class ShopStreet extends Scene {
   }
 }
 
-// =================== 🛡️ THỦ THÀNH v2 (cô 18/12): phát lại trận WaveSim – tháp bắn tên / đạn / phép bay tới quái, quái có máu, nhà có máu ===================
-// art: bg-defend, df-house / df-house2 (hư), df-wood/stone/iron, df-archer/cannon/magic, df-rubble, mo-slime/goblin/bat/ogre/boss, df-arrow/ball/bolt, df-poof
+// =================== 🛡️ THỦ THÀNH v3 (cô 18/12 tối): bản đồ đường đất uốn lượn (vẽ bằng code), tháp ở ô xây, rào chắn ngang đường ===================
+// Phát lại trận WaveSim (eco.js) – toạ độ bản đồ MAP (1.75 × 1) → điểm ảnh bằng mapGeo của từng ô.
+// art: df-house / df-house2 (hư), df-wood/stone/iron, df-archer/cannon/magic, df-rubble, df-molehill, mo-*, df-arrow/ball/bolt, df-poof
 const SHOT_ROT = { archer: Math.PI, magic: 0 }; // mũi tên vẽ hướng trái, tia phép hướng phải
+const TOWER_H = 0.23, PAD_RX = 0.078, PAD_RY = 0.036, HOUSE_PT = [0.26, 0.37];
+const mapGeo = (w, h) => { const k = Math.min(w / MAP.W, h / MAP.H); return { k, ox: (w - MAP.W * k) / 2, oy: (h - MAP.H * k) / 2 }; };
+const seeded = n => { let s = n >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); };
+function pathDist(x, y) { // khoảng cách từ 1 điểm tới đường (đơn vị bản đồ)
+  const p = PATH.pts; let best = 1e9;
+  for (let i = 1; i < p.length; i++) { const [ax, ay] = p[i - 1], [bx, by] = p[i], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9, t = clamp(((x - ax) * dx + (y - ay) * dy) / l2, 0, 1);
+    best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t)); }
+  return Math.min(best, y < 0.02 ? Math.abs(x - MAP.PTS[0][0]) : 1e9); // đoạn đường nhô ra khỏi mép trên
+}
 export class DefendField extends Scene {
-  init() { this.ppl = []; this.cols = {}; this.sims = {}; this.k = null; this.geo = {}; this.tmp = [];
-    preloadArt(['bg-defend', 'df-molehill', 'df-house', 'df-house2', 'df-rubble', 'df-poof', ...Object.values(DEF.WALLS).map(x => x.img), ...Object.values(DEF.TOWERS).flatMap(x => [x.img, x.shot]), ...Object.values(DEF.MON).map(x => x.img)]); }
-  update(list, startedAt, dur) {
+  init() { this.ppl = []; this.cols = {}; this.sims = {}; this.k = null; this.geo = {}; this.tmp = []; this.bgc = new Map(); this.sel = null;
+    preloadArt(['df-molehill', 'df-house', 'df-house2', 'df-rubble', 'df-poof', ...Object.values(DEF.WALLS).map(x => x.img), ...Object.values(DEF.TOWERS).flatMap(x => [x.img, x.shot]), ...Object.values(DEF.MON).map(x => x.img)]); }
+  update(list, startedAt, dur, sel) {
     const solo = this.opt.solo;
-    this.ppl = solo ? list.filter(p => p.id === solo) : byJoin(list); this.cols = colorsOf(list); this.startedAt = startedAt; this.dur = dur || 900;
+    this.ppl = solo ? list.filter(p => p.id === solo) : byJoin(list); this.cols = colorsOf(list); this.startedAt = startedAt; this.dur = dur || 900; this.sel = sel || null;
   }
   step() {
     if (!this.startedAt) return;
@@ -1369,83 +1379,159 @@ export class DefendField extends Scene {
     this.tmp = this.tmp.filter(f => this.t - f.t < f.life);
   }
   active(p) { const S = this.sims[p.id], r = p.eco?.res; if (!S || !r || S.k !== r.k) return null; const el = (this.now() - waveAt(this.startedAt, r.k)) / 1000; return el >= 0 && el <= r.dur + 3 ? S : null; }
+  // điểm bản đồ → điểm màn hình (cả canvas)
+  scr(G, x, y) { return [G.x + G.ox + x * G.k, G.y + G.oy + y * G.k]; }
   fx(p, e) {
     const G = this.geo[p.id]; if (!G) return;
-    const X = x => G.x + x * G.w, gy = G.y + G.gy, u = G.u;
-    if (e.kind === 'kill') { const M = DEF.MON[e.m], y = M.fly ? gy - u * 0.3 : gy - u * M.sz * 0.5;
-      this.tmp.push({ img: 'df-poof', x: X(e.x), y: y + u * M.sz * 0.5, h: u * M.sz * 1.1, t: this.t, life: 0.45 });
-      this.say(X(e.x), y - u * 0.1, `+${e.g} 🪙`, '#ffd23f', clamp(u * (M.boss ? 0.16 : 0.08), 12, M.boss ? 50 : 26), { life: 1 });
+    const u = G.k;
+    if (e.kind === 'kill') { const M = DEF.MON[e.m], [x, y0] = this.scr(G, e.px, e.py), y = M.fly ? y0 - u * 0.09 : y0;
+      this.tmp.push({ img: 'df-poof', x, y: y + u * 0.02, h: u * M.sz * 0.6, t: this.t, life: 0.45 });
+      this.say(x, y - u * M.sz * 0.35, `+${e.g} 🪙`, '#ffd23f', clamp(u * (M.boss ? 0.14 : 0.07), 11, M.boss ? 50 : 24), { life: 1 });
       if (M.boss) { this.fireworks(['#ffd60a', '#c084fc', '#4cc9f0'], 6); this.sfx('jackpot'); } else if (!this.opt.solo || Math.random() < 0.6) this.sfx('coin'); }
-    else if (e.kind === 'hit') { const T = DEF.TOWERS[e.k], c = e.k === 'magic' ? ['#e9d5ff', '#c084fc'] : e.k === 'cannon' ? ['#ffb703', '#fb5607', '#555'] : ['#fff', '#ffe08a'];
-      this.burst(X(e.x), gy - u * 0.1, e.k === 'cannon' ? 16 : 6, { c, v0: 40, v1: e.k === 'cannon' ? 200 : 110, g: 200, r0: 1.5, r1: e.k === 'cannon' ? 4.5 : 3, l0: 0.25, l1: 0.5 });
-      if (e.k === 'cannon') { this.ring(X(e.x), gy - u * 0.08, u * T.splash * 2.2 * (G.w / u), '#ffb703', 0.35, 5); this.sfx('hit'); } }
-    else if (e.kind === 'leak') { this.say(G.x + G.w * 0.12, gy - u * 0.25, `−${e.d} ❤️`, '#ff4d4d', clamp(u * 0.09, 13, 30), { life: 1 }); this.burst(G.x + G.w * 0.15, gy - u * 0.2, 12, { c: ['#ff4d4d', '#ffd166'], v0: 60, v1: 160 }); this.shake(4, 0.25); this.sfx('robbed'); }
-    else if (e.kind === 'wallbreak') { this.tmp.push({ img: 'df-rubble', x: X(e.x), y: gy + u * 0.02, h: u * 0.12, t: this.t, life: 2.5 }); this.burst(X(e.x), gy - u * 0.1, 18, { c: ['#8b5a2b', '#bbb', '#6b4423'], v0: 60, v1: 220, g: 400 }); this.sfx('boom'); }
-    else if (e.kind === 'boss') { this.say(G.x + G.w / 2, G.y + G.h * 0.3, '👑 BOSS!', '#c084fc', clamp(u * 0.16, 18, 56), { life: 1.6 }); this.shake(8, 0.5); }
+    else if (e.kind === 'hit') { const T = DEF.TOWERS[e.k], [x, y] = this.scr(G, e.px, e.py - 0.04), c = e.k === 'magic' ? ['#e9d5ff', '#c084fc'] : e.k === 'cannon' ? ['#ffb703', '#fb5607', '#555'] : ['#fff', '#ffe08a'];
+      this.burst(x, y, e.k === 'cannon' ? 16 : 6, { c, v0: 30, v1: e.k === 'cannon' ? 160 : 90, g: 200, r0: 1.5, r1: e.k === 'cannon' ? 4 : 2.5, l0: 0.25, l1: 0.5 });
+      if (e.k === 'cannon') { this.ring(x, y + u * 0.03, u * T.splash, '#ffb703', 0.35, 5); this.sfx('hit'); } }
+    else if (e.kind === 'leak') { const [x, y] = this.scr(G, HOUSE_PT[0], HOUSE_PT[1] - 0.12); this.say(x, y, `−${e.d} ❤️`, '#ff4d4d', clamp(u * 0.08, 13, 30), { life: 1 }); this.burst(x, y, 12, { c: ['#ff4d4d', '#ffd166'], v0: 60, v1: 160 }); this.shake(4, 0.25); this.sfx('robbed'); }
+    else if (e.kind === 'wallbreak') { const [x, y] = this.scr(G, e.px, e.py); this.tmp.push({ img: 'df-rubble', x, y: y + u * 0.03, h: u * 0.08, t: this.t, life: 2.5 }); this.burst(x, y - u * 0.03, 18, { c: ['#8b5a2b', '#bbb', '#6b4423'], v0: 50, v1: 180, g: 400 }); this.sfx('boom'); }
+    else if (e.kind === 'boss') { this.say(G.x + G.w / 2, G.y + G.h * 0.3, '👑 BOSS!', '#c084fc', clamp(u * 0.14, 18, 56), { life: 1.6 }); this.shake(8, 0.5); }
+  }
+  // em bấm vào bản đồ điện thoại → ô tháp {t:'t', s} hoặc điểm chắn rào {t:'w', s}
+  pick(cx, cy) {
+    const p = this.ppl[0]; if (!p || !this.w) return null; const G = this.geo[p.id] || { x: 0, y: 0, ...mapGeo(this.w, this.h) };
+    const r = this.cv.getBoundingClientRect(), mx = (cx - r.left - G.x - G.ox) / G.k, my = (cy - r.top - G.y - G.oy) / G.k;
+    let best = null, bd = 0.13;
+    MAP.TS.forEach(([x, y], s) => { const d = Math.hypot((mx - x) * 1.2, my < y ? Math.max(0, y - my - TOWER_H * 0.75) : (my - y) * 1.4); if (d < bd) { bd = d; best = { t: 't', s }; } });
+    MAP.WS.forEach(([x, y], s) => { const d = Math.hypot(mx - x, my - y) * 1.05; if (d < bd) { bd = d; best = { t: 'w', s }; } });
+    return best;
   }
   draw() {
     const g = this.g, W = this.w, H = this.h, solo = !!this.opt.solo, n = this.ppl.length, L = cells(solo ? 1 : n, W, H);
-    if (!n) { g.fillStyle = '#9be37a'; g.fillRect(0, 0, W, H); this.label(W / 2, H / 2, 'Waiting for players…', { size: 24 }); return; }
+    if (!n) { g.drawImage(this.mapBg(W, H), 0, 0, W, H); this.label(W / 2, H / 2, 'Waiting for players…', { size: 24 }); return; }
     let anyFight = false;
     this.ppl.forEach((p, i) => { const c = L(solo ? 0 : i); g.save(); g.beginPath(); g.rect(c.x, c.y, c.w, c.h); g.clip(); g.translate(c.x, c.y); if (this.cell(p, c, solo)) anyFight = true; g.restore();
       if (!solo && n > 1) { g.strokeStyle = 'rgba(60,35,15,.55)'; g.lineWidth = 3; g.strokeRect(c.x + 1.5, c.y + 1.5, c.w - 3, c.h - 3); } });
     this.tmp.forEach(f => { const k = (this.t - f.t) / f.life; this.pic(f.img, f.x, f.y, f.h * (f.img === 'df-poof' ? 0.8 + k * 0.5 : 1), { alpha: f.img === 'df-poof' ? 1 - k : Math.min(1, (1 - k) * 3) }); });
     if (this.startedAt && !anyFight) {
       const k = waveNo(this.startedAt, this.now()), boss = k + 1 >= bossWave(this.dur), nx = waveAt(this.startedAt, k + 1), s = Math.max(0, Math.ceil((nx - this.now()) / 1000));
-      this.label(W / 2, solo ? 16 : 22, `${boss ? '👑 BOSS WAVE' : '👾 Wave ' + (k + 1)} in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, { size: solo ? 14 : clamp(H * 0.045, 16, 26), bg: s <= 10 ? '#ffd6d6' : 'rgba(255,255,255,.94)', c: s <= 10 ? '#b91c1c' : '#2b1a10' });
+      this.label(W / 2, solo ? 14 : 22, `${boss ? '👑 BOSS WAVE' : '👾 Wave ' + (k + 1)} in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, { size: solo ? 13 : clamp(H * 0.045, 16, 26), bg: s <= 10 ? '#ffd6d6' : 'rgba(255,255,255,.94)', c: s <= 10 ? '#b91c1c' : '#2b1a10' });
     }
   }
+  // nền bản đồ (cỏ, đường đất, bụi cây, đá, ô xây, lỗ chuột) vẽ 1 lần cho mỗi cỡ ô rồi dán lại
+  mapBg(w, h) {
+    const key = `${Math.round(w)}x${Math.round(h)}@${this.dpr}`; let cv = this.bgc.get(key); if (cv) return cv;
+    if (this.bgc.size > 12) this.bgc.clear();
+    cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * this.dpr)); cv.height = Math.max(1, Math.round(h * this.dpr));
+    const g = cv.getContext('2d'); g.scale(this.dpr, this.dpr);
+    const { k, ox, oy } = mapGeo(w, h), P = (x, y) => [ox + x * k, oy + y * k], R = seeded(7), x0 = -ox / k, x1 = (w - ox) / k, y0 = -oy / k, y1 = (h - oy) / k;
+    // cỏ: nền + mảng sáng tối + cụm cỏ
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#93d466'); gr.addColorStop(1, '#78c24f'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) { const [x, y] = P(x0 + R() * (x1 - x0), y0 + R() * (y1 - y0)); g.fillStyle = R() < 0.5 ? 'rgba(255,255,190,.13)' : 'rgba(40,110,30,.12)'; g.beginPath(); g.ellipse(x, y, k * (0.12 + R() * 0.2), k * (0.06 + R() * 0.1), 0, 0, 7); g.fill(); }
+    g.lineCap = 'round';
+    for (let i = 0; i < 140; i++) { const mx = x0 + R() * (x1 - x0), my = y0 + R() * (y1 - y0); if (pathDist(mx, my) < MAP.PW * 0.75) continue; const [x, y] = P(mx, my), s = k * 0.018;
+      g.strokeStyle = R() < 0.5 ? '#5aa83c' : '#4d9a33'; g.lineWidth = Math.max(1, k * 0.005); g.beginPath(); g.moveTo(x - s, y - s * 1.2); g.lineTo(x - s * 0.3, y); g.lineTo(x, y - s * 1.6); g.lineTo(x + s * 0.3, y); g.lineTo(x + s, y - s * 1.1); g.stroke(); }
+    // đường đất: viền cỏ đậm → viền nâu → cát → vệt sáng giữa
+    const pp = new Path2D(), first = P(MAP.PTS[0][0], Math.min(-0.12, y0 - 0.05)); pp.moveTo(...first); PATH.pts.forEach(([x, y]) => pp.lineTo(...P(x, y)));
+    g.lineJoin = 'round';
+    [[MAP.PW * 1.42, 'rgba(60,120,40,.55)'], [MAP.PW * 1.16, '#b98d55'], [MAP.PW, '#e9d39c'], [MAP.PW * 0.42, 'rgba(250,240,200,.55)']].forEach(([lw, c]) => { g.strokeStyle = c; g.lineWidth = lw * k; g.stroke(pp); });
+    for (let d = 0.05; d < PATH.L; d += 0.07) { const [px, py, tx, ty] = pathAt(d), o = (R() - 0.5) * MAP.PW * 0.75, [x, y] = P(px - ty * o, py + tx * o);
+      g.fillStyle = R() < 0.5 ? 'rgba(160,120,70,.45)' : 'rgba(255,250,225,.6)'; g.beginPath(); g.ellipse(x, y, k * (0.006 + R() * 0.008), k * (0.004 + R() * 0.005), 0, 0, 7); g.fill(); }
+    // cổng quái: hang đá ở mép trên
+    { const [x, y] = P(MAP.PTS[0][0], Math.max(0.02, y0 + 0.02)), r = MAP.PW * 0.95 * k;
+      g.fillStyle = '#6b6b75'; [[-1.05, 0.1, 0.42], [1.05, 0.1, 0.42], [-0.7, -0.3, 0.38], [0.7, -0.3, 0.38], [0, -0.55, 0.42]].forEach(([dx, dy, rr]) => { g.beginPath(); g.arc(x + dx * r, y + dy * r, rr * r, 0, 7); g.fill(); });
+      g.fillStyle = '#2a1d2e'; g.beginPath(); g.ellipse(x, y + r * 0.05, r * 0.72, r * 0.5, 0, Math.PI, 0); g.lineTo(x + r * 0.72, y + r * 0.3); g.lineTo(x - r * 0.72, y + r * 0.3); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.18)'; [[-1.05, 0.1], [0.7, -0.3], [0, -0.55]].forEach(([dx, dy]) => { g.beginPath(); g.arc(x + dx * r - r * 0.12, y + dy * r - r * 0.12, r * 0.13, 0, 7); g.fill(); }); }
+    // lỗ chuột chũi
+    { const [x, y] = P(DIG_PT[0] + 0.07, DIG_PT[1] + 0.085); g.fillStyle = '#9a6a3a'; g.beginPath(); g.ellipse(x, y, k * 0.05, k * 0.025, 0, 0, 7); g.fill(); g.fillStyle = '#3b2412'; g.beginPath(); g.ellipse(x, y + k * 0.003, k * 0.03, k * 0.014, 0, 0, 7); g.fill(); }
+    // ô xây tháp: bệ đá tròn
+    MAP.TS.forEach(([sx, sy]) => { const [x, y] = P(sx, sy);
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(x, y + k * 0.008, k * PAD_RX * 1.08, k * PAD_RY * 1.15, 0, 0, 7); g.fill();
+      g.fillStyle = '#9d968a'; g.beginPath(); g.ellipse(x, y, k * PAD_RX, k * PAD_RY, 0, 0, 7); g.fill();
+      g.fillStyle = '#c9c2b4'; g.beginPath(); g.ellipse(x, y - k * 0.006, k * PAD_RX * 0.86, k * PAD_RY * 0.75, 0, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(90,80,70,.5)'; g.lineWidth = Math.max(1, k * 0.004); g.setLineDash([k * 0.012, k * 0.01]); g.beginPath(); g.ellipse(x, y - k * 0.006, k * PAD_RX * 0.6, k * PAD_RY * 0.5, 0, 0, 7); g.stroke(); g.setLineDash([]); });
+    // điểm chắn rào: 2 cọc gỗ 2 bên đường
+    MAP.WS.forEach(([sx, sy]) => { [-1, 1].forEach(sd => { const [x, y] = P(sx + sd * MAP.PW * 0.62, sy);
+      g.fillStyle = '#7a4a22'; this.rrIn(g, x - k * 0.009, y - k * 0.04, k * 0.018, k * 0.045, k * 0.005); g.fill(); g.fillStyle = '#a8703c'; this.rrIn(g, x - k * 0.009, y - k * 0.04, k * 0.018, k * 0.01, k * 0.004); g.fill(); }); });
+    // bụi cây, đá, hoa (tránh đường, ô xây, nhà)
+    const free = (mx, my, r) => pathDist(mx, my) > MAP.PW * 0.6 + r && MAP.TS.every(([x, y]) => Math.hypot(mx - x, (my - y) * 1.3) > 0.1 + r) && Math.hypot(mx - HOUSE_PT[0], my - HOUSE_PT[1] + 0.1) > 0.2 + r;
+    const deco = []; for (let i = 0; i < 90 && deco.length < 34; i++) { const mx = x0 + R() * (x1 - x0), my = y0 + 0.04 + R() * (y1 - y0 - 0.04), t = R(), r = t < 0.55 ? 0.035 + R() * 0.025 : t < 0.8 ? 0.025 : 0.015; if (free(mx, my, r)) deco.push([mx, my, t < 0.55 ? 'bush' : t < 0.8 ? 'rock' : 'flower', r]); }
+    deco.sort((a, b) => a[1] - b[1]).forEach(([mx, my, kind, r]) => { const [x, y] = P(mx, my), s = r * k;
+      if (kind === 'bush') { g.fillStyle = 'rgba(0,0,0,.16)'; g.beginPath(); g.ellipse(x, y + s * 0.25, s * 1.3, s * 0.4, 0, 0, 7); g.fill();
+        [[-0.6, -0.1, 0.65, '#3f8a2f'], [0.6, -0.1, 0.65, '#3f8a2f'], [0, -0.45, 0.8, '#4c9c37'], [-0.3, -0.55, 0.45, '#66b84a'], [0.35, -0.3, 0.4, '#5aab40']].forEach(([dx, dy, rr, c]) => { g.fillStyle = c; g.beginPath(); g.arc(x + dx * s, y + dy * s, rr * s, 0, 7); g.fill(); });
+        g.fillStyle = 'rgba(255,255,255,.22)'; g.beginPath(); g.arc(x - s * 0.35, y - s * 0.75, s * 0.16, 0, 7); g.fill(); }
+      else if (kind === 'rock') { g.fillStyle = 'rgba(0,0,0,.15)'; g.beginPath(); g.ellipse(x, y + s * 0.2, s * 1.1, s * 0.35, 0, 0, 7); g.fill();
+        g.fillStyle = '#8e8a85'; g.beginPath(); g.ellipse(x, y - s * 0.2, s, s * 0.65, 0, 0, 7); g.fill(); g.fillStyle = '#b5b0a8'; g.beginPath(); g.ellipse(x - s * 0.2, y - s * 0.4, s * 0.55, s * 0.32, 0, 0, 7); g.fill(); }
+      else { ['#fff', '#ffd23f', '#ff8fab'].forEach((c, j) => { const a = j * 2.1 + mx * 9, fx = x + Math.cos(a) * s * 1.6, fy = y + Math.sin(a) * s * 0.8; g.fillStyle = c; g.beginPath(); g.arc(fx, fy, s * 0.55, 0, 7); g.fill(); g.fillStyle = '#f59e0b'; g.beginPath(); g.arc(fx, fy, s * 0.22, 0, 7); g.fill(); }); } });
+    this.bgc.set(key, cv); return cv;
+  }
+  rrIn(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   cell(p, c, solo) {
     const g = this.g, w = c.w, h = c.h, S = this.active(p), live = p.eco || {};
-    const ih = coverIn(this, 'bg-defend', w, h, 1);
-    if (!ih) { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#9fdcff'); gr.addColorStop(0.5, '#c9f1ff'); gr.addColorStop(0.51, '#8bd26a'); gr.addColorStop(1, '#5fb246'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
-    const gy = ih ? h - ih * 0.2 : h * 0.88, u = Math.min(h, w * 0.6), X = x => x * w, hx = w * 0.12;
-    this.geo[p.id] = { x: c.x, y: c.y, w, h, gy, u };
-    const arr = v => Array.isArray(v) ? v : Object.values(v || {});
-    const walls = S ? S.walls : arr(live.walls).map((wl, i) => ({ ...wl, max: DEF.WALLS[wl.k]?.hp || wl.hp, x: wallX(i) }));
-    const towers = S ? S.towers : arr(live.towers).map((t, i) => ({ k: t, x: towerX(i) }));
-    const house = S ? S.house : live.house ?? DEF.HOUSE;
-    // nhà + thanh máu
-    const hh = u * 0.44, shake = S && S.ev.some(e => e.kind === 'leak' && S.t - e.t < 0.3) ? Math.sin(this.t * 70) * 3 : 0;
-    this.pic(house <= DEF.HOUSE / 2 ? 'df-house2' : 'df-house', hx + shake, gy, hh) || this.pic('df-house', hx, gy, hh) || this.drawSprite('🏠', hx, gy - hh * 0.45, hh * 0.8);
-    this.bar(hx, Math.max(gy - hh - u * 0.05, Math.max(6, u * 0.04) * 2.6), u * 0.36, Math.max(6, u * 0.04), house / DEF.HOUSE, `🏠 ${Math.round(house)}`);
+    g.drawImage(this.mapBg(w, h), 0, 0, w, h);
+    const { k: u, ox, oy } = mapGeo(w, h), P = (x, y) => [ox + x * u, oy + y * u];
+    this.geo[p.id] = { x: c.x, y: c.y, w, h, k: u, ox, oy };
+    const walls = S ? S.walls : wallList(Array.isArray(live.walls) ? live.walls : Object.values(live.walls || {})).map(wl => ({ ...wl, max: DEF.WALLS[wl.k]?.hp || wl.hp, p: MAP.WS[wl.s] }));
+    const towers = S ? S.towers : towerList(Array.isArray(live.towers) ? live.towers : Object.values(live.towers || {})).map(t => ({ ...t, p: MAP.TS[t.s] }));
+    const house = S ? S.house : live.house ?? DEF.HOUSE, sel = solo ? this.sel : null, items = [];
+    // ô đang chọn (điện thoại): vòng tầm bắn + viền sáng; ô trống nhấp nháy dấu +
+    if (solo) {
+      const pul = 0.5 + 0.5 * Math.sin(this.t * 4);
+      MAP.TS.forEach(([sx, sy], s) => { if (towers.some(t => t.s === s)) return; const [x, y] = P(sx, sy - 0.006), r = Math.max(7, u * 0.028); g.globalAlpha = 0.7 + 0.3 * pul; g.fillStyle = '#22c55e'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
+        g.fillStyle = '#fff'; g.font = `${FW} ${r * 1.7}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('+', x, y + r * 0.08); g.globalAlpha = 1; g.textBaseline = 'alphabetic'; });
+      if (sel?.t === 't' && MAP.TS[sel.s]) { const [sx, sy] = MAP.TS[sel.s], t = towers.find(q => q.s === sel.s), R = DEF.TOWERS[t?.k || sel.k || 'archer'].range, [x, y] = P(sx, sy);
+        g.fillStyle = 'rgba(255,255,255,.16)'; g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2; g.setLineDash([6, 5]); g.beginPath(); g.arc(x, y, R * u, 0, 7); g.fill(); g.stroke(); g.setLineDash([]);
+        g.strokeStyle = '#ffd23f'; g.lineWidth = 3 + pul * 2; g.beginPath(); g.ellipse(x, y, u * PAD_RX * 1.15, u * PAD_RY * 1.3, 0, 0, 7); g.stroke(); }
+      if (sel?.t === 'w' && MAP.WS[sel.s]) { const [sx, sy] = MAP.WS[sel.s], [x, y] = P(sx, sy); g.strokeStyle = `rgba(255,210,63,${0.6 + 0.4 * pul})`; g.lineWidth = Math.max(3, u * 0.018); g.lineCap = 'round'; g.beginPath(); g.moveTo(x - MAP.PW * 0.7 * u, y); g.lineTo(x + MAP.PW * 0.7 * u, y); g.stroke(); }
+    }
+    // nhà (cuối đường, trên trái)
+    { const [hx, hy] = P(HOUSE_PT[0], HOUSE_PT[1]), hh = u * 0.3, shake = S && S.ev.some(e => e.kind === 'leak' && S.t - e.t < 0.3) ? Math.sin(this.t * 70) * 3 : 0;
+      items.push([hy, () => { this.pic(house <= DEF.HOUSE / 2 ? 'df-house2' : 'df-house', hx + shake, hy, hh) || this.pic('df-house', hx, hy, hh) || this.drawSprite('🏠', hx, hy - hh * 0.45, hh * 0.8);
+        this.bar(hx, Math.max(hy - hh - u * 0.03, 16), u * 0.24, Math.max(5, u * 0.028), house / DEF.HOUSE, `🏠 ${Math.round(house)}`); }]); }
     // tháp
-    towers.forEach(t => { const T = DEF.TOWERS[t.k]; if (!T) return; const rec = S && t.cd > T.cd - 0.15 ? 1 - (T.cd - t.cd) / 0.15 * 0.06 : 1;
-      this.pic(T.img, X(t.x), gy - h * 0.03, u * 0.42, { sy: rec }) || this.drawSprite(T.e, X(t.x), gy - u * 0.2, u * 0.3); });
-    // hàng rào
-    walls.forEach(wl => { const Wd = DEF.WALLS[wl.k]; if (!Wd) return; const cr = wl.hp < (wl.max || Wd.hp);
-      this.pic(Wd.img, X(wl.x), gy + h * 0.01, u * (wl.k === 'iron' ? 0.3 : wl.k === 'stone' ? 0.26 : 0.22), { filter: cr ? `brightness(${0.75 + 0.25 * wl.hp / (wl.max || Wd.hp)}) sepia(.3)` : 'none' }) || this.drawSprite(Wd.e, X(wl.x), gy - u * 0.1, u * 0.2);
-      if (cr) this.bar(X(wl.x), gy - u * 0.33, u * 0.12, Math.max(4, u * 0.025), wl.hp / (wl.max || Wd.hp)); });
+    towers.forEach(t => { const T = DEF.TOWERS[t.k]; if (!T || !t.p) return; const [x, y] = P(t.p[0], t.p[1]), rec = S && t.cd > T.cd - 0.15 ? 1 - (T.cd - t.cd) / 0.15 * 0.06 : 1;
+      items.push([y, () => this.pic(T.img, x, y + u * 0.012, u * TOWER_H, { sy: rec }) || this.drawSprite(T.e, x, y - u * 0.1, u * 0.16)]); });
+    // hàng rào chắn ngang đường
+    walls.forEach(wl => { const Wd = DEF.WALLS[wl.k]; if (!Wd || !wl.p) return; const [x, y] = P(wl.p[0], wl.p[1]), cr = wl.hp < (wl.max || Wd.hp), im = art(Wd.img);
+      items.push([y + u * 0.01, () => { (im && this.pic(Wd.img, x, y + u * 0.02, 0, { scale: MAP.PW * 1.45 * u / im.naturalWidth, filter: cr ? `brightness(${0.75 + 0.25 * wl.hp / (wl.max || Wd.hp)}) sepia(.3)` : 'none' })) || this.drawSprite(Wd.e, x, y - u * 0.03, u * 0.1);
+        if (cr) this.bar(x, y - u * 0.1, u * 0.1, Math.max(3, u * 0.018), wl.hp / (wl.max || Wd.hp)); }]); });
     if (S) {
       // quái
       S.mons.forEach(m => {
-        if (m.st === 'leak' || (m.st === 'dead')) return;
-        const M = DEF.MON[m.m], sz = u * M.sz, x = X(m.x), lane = (m.lane - 2) * u * 0.018;
-        const y = M.fly ? gy - u * 0.32 + Math.sin(this.t * 6 + m.id) * u * 0.03 : gy + lane;
-        const hop = m.st === 'atk' ? Math.abs(Math.sin(this.t * 10 + m.id)) * sz * 0.14 : Math.abs(Math.sin(this.t * 8 + m.id)) * sz * 0.05;
-        if (underground(m)) { // chuột chũi đang đào: ụ đất chạy dưới đất, tháp không bắn được
-          const wob = Math.abs(Math.sin(this.t * 12 + m.id)) * u * 0.015;
-          this.pic('df-molehill', x, gy + lane - wob, u * 0.11) || this.drawSprite('🟤', x, gy + lane - u * 0.05, u * 0.1);
-          return; }
-        const hurt = S.ev.some(e => e.kind === 'hit' && S.t - e.t < 0.12 && Math.abs(e.x - m.x) < 0.08);
-        this.pic(M.img, x, y - hop, sz, { tint: '#ffffff', tintA: hurt ? 0.6 : 0 }) || this.drawSprite(M.e, x, y - sz / 2 - hop, sz * 0.8);
-        if (m.hp < m.max) this.bar(x, y - sz - u * 0.03, Math.max(u * 0.09, sz * 0.6), Math.max(3, u * (M.boss ? 0.035 : 0.02)), m.hp / m.max);
+        if (m.st === 'leak' || m.st === 'dead' || m.px == null) return;
+        const M = DEF.MON[m.m], sz = u * M.sz * 0.66, lane = (m.lane - 2) * u * 0.012, [bx, by] = P(m.px - (m.dy || 0) * (M.fly ? 0 : (m.lane - 2) * 0.012), m.py + (m.dx || 0) * (M.fly ? 0 : (m.lane - 2) * 0.012));
+        if (Math.abs(m.dx || 0) > 0.3) m.face = m.dx > 0 ? 1 : -1;
+        if (underground(m)) { // chuột chũi đang đào: ụ đất chạy dưới đường, tháp không bắn được
+          const wob = Math.abs(Math.sin(this.t * 12 + m.id)) * u * 0.008;
+          items.push([by, () => this.pic('df-molehill', bx, by + u * 0.015 - wob, u * 0.06) || this.drawSprite('🟤', bx, by - u * 0.02, u * 0.05)]); return; }
+        const hurt = S.ev.some(e => e.kind === 'hit' && S.t - e.t < 0.12 && e.ids?.includes(m.id));
+        const fy = M.fly ? by - u * 0.1 + Math.sin(this.t * 6 + m.id) * u * 0.015 : by + u * 0.015;
+        const hop = m.st === 'atk' ? Math.abs(Math.sin(this.t * 10 + m.id)) * sz * 0.14 : Math.abs(Math.sin(this.t * 8 + m.id)) * sz * 0.06;
+        items.push([M.fly ? by + 0.5 : by, () => {
+          if (M.fly) { g.fillStyle = 'rgba(0,0,0,.15)'; g.beginPath(); g.ellipse(bx, by + u * 0.01, sz * 0.35, sz * 0.1, 0, 0, 7); g.fill(); }
+          this.pic(M.img, bx, fy - hop, sz, { tint: '#ffffff', tintA: hurt ? 0.6 : 0, flip: m.face === 1 }) || this.drawSprite(M.e, bx, fy - sz / 2 - hop, sz * 0.8);
+          if (m.hp < m.max) this.bar(bx, fy - sz - u * 0.02, Math.max(u * 0.06, sz * 0.6), Math.max(3, u * (M.boss ? 0.025 : 0.014)), m.hp / m.max); }]);
       });
-      // đạn bay
+    }
+    items.sort((a, b) => a[0] - b[0]).forEach(it => it[1]());
+    if (S) {
+      // đạn bay từ đỉnh tháp tới quái
       S.shots.forEach(s => {
-        const T = DEF.TOWERS[s.k], k = clamp((S.t - s.t0) / (s.land - s.t0), 0, 1), tgt = S.mons.find(m => m.id === s.to), M = tgt ? DEF.MON[tgt.m] : null;
-        const x0 = X(s.from), y0 = gy - u * 0.4, x1 = X(s.x), y1 = M?.fly ? gy - u * 0.32 : gy - u * (M ? M.sz * 0.45 : 0.1);
-        const arc = s.k === 'cannon' ? u * 0.3 : s.k === 'archer' ? u * 0.1 : 0, x = lerp(x0, x1, k), y = lerp(y0, y1, k) - Math.sin(k * Math.PI) * arc;
+        const T = DEF.TOWERS[s.k], k = clamp((S.t - s.t0) / (s.land - s.t0), 0, 1), tp = MAP.TS[s.s]; if (!tp) return;
+        const tgt = S.mons.find(m => m.id === s.to), M = tgt ? DEF.MON[tgt.m] : null;
+        const [x0, y0] = P(tp[0], tp[1] - TOWER_H * 0.82), [x1, y1b] = P(s.px, s.py), y1 = y1b - (M?.fly ? u * 0.12 : u * (M ? M.sz * 0.22 : 0.04));
+        const arc = s.k === 'cannon' ? u * 0.16 : s.k === 'archer' ? u * 0.05 : 0, x = lerp(x0, x1, k), y = lerp(y0, y1, k) - Math.sin(k * Math.PI) * arc;
         const dx = x1 - x0, dy = (y1 - y0) - Math.cos(k * Math.PI) * Math.PI * arc, ang = Math.atan2(dy, dx);
         if (s.k === 'magic') { this.g.globalAlpha = 0.5; this.burst(x, y, 1, { c: '#d8b4fe', v0: 5, v1: 20, g: 0, l0: 0.2, l1: 0.35, r0: 2, r1: 4 }); this.g.globalAlpha = 1; }
-        this.pic(T.shot, x, y, u * (s.k === 'cannon' ? 0.07 : s.k === 'magic' ? 0.06 : 0.05), { ay: 0.5, rot: s.k === 'cannon' ? 0 : ang + SHOT_ROT[s.k] }) || this.drawSprite(s.k === 'cannon' ? '⚫' : '➶', x, y, u * 0.06);
+        this.pic(T.shot, x, y, u * (s.k === 'cannon' ? 0.045 : s.k === 'magic' ? 0.04 : 0.035), { ay: 0.5, rot: s.k === 'cannon' ? 0 : ang + SHOT_ROT[s.k] }) || this.drawSprite(s.k === 'cannon' ? '⚫' : '➶', x, y, u * 0.04);
       });
       // kết quả cuối trận
       if (S.done && S.r) { const r = S.r;
-        this.label(w * 0.5, h * 0.3, r.fell ? '💥 The house fell!' : r.dmg ? `😬 ${r.kills}/${r.n} beaten · 🏠 −${r.dmg}` : `🛡️ SAFE! ${r.kills}/${r.n} beaten`, { size: clamp(u * 0.09, 13, 30), bg: r.dmg ? '#ffd0d0' : '#c8f7c5', c: r.dmg ? '#991b1b' : '#166534' }); }
-      else this.label(w * 0.5, solo ? 14 : Math.min(18, h * 0.07), `⚔️ ${S.r?.boss ? 'BOSS WAVE' : 'Wave ' + S.k} · 👾 ${S.mons.filter(m => m.st === 'walk' || m.st === 'atk').length + S.spawn.length - S.si} left`, { size: clamp(u * 0.06, 11, 18), bg: '#fff3c4' });
+        this.label(w * 0.5, h * 0.5, r.fell ? '💥 The house fell!' : r.dmg ? `😬 ${r.kills}/${r.n} beaten · 🏠 −${r.dmg}` : `🛡️ SAFE! ${r.kills}/${r.n} beaten`, { size: clamp(u * 0.08, 13, 30), bg: r.dmg ? '#ffd0d0' : '#c8f7c5', c: r.dmg ? '#991b1b' : '#166534' }); }
+      else { const fs = clamp(u * 0.055, 11, 18), t = `⚔️ ${S.r?.boss ? 'BOSS' : 'Wave ' + S.k} · 👾 ${S.mons.filter(m => m.st === 'walk' || m.st === 'atk').length + S.spawn.length - S.si} left`; g.font = `${FW} ${fs}px ${FONT}`;
+        const tw = g.measureText(t).width + fs * 0.9; this.label(tw / 2 + 4, h - fs * 0.85, t, { size: fs, bg: '#fff3c4' }); }
     }
-    this.label(w * 0.5, h - Math.min(14, h * 0.05), `${solo ? '' : p.avatar + ' ' + p.name + ' · '}🪙 ${live.cash ?? 0}${live.kills ? ' · 👾 ' + live.kills : ''}`, { size: clamp(u * 0.07, 11, 18), maxW: w * 0.95, border: this.cols[p.id] });
+    const fs = clamp(u * 0.06, 11, 18); g.font = `${FW} ${fs}px ${FONT}`;
+    const nm = `${solo ? '' : p.avatar + ' ' + p.name + ' · '}🪙 ${live.cash ?? 0}${live.kills ? ' · 👾 ' + live.kills : ''}`, nw = Math.min(w * 0.6, g.measureText(nm).width + fs * 0.9);
+    this.label(w - nw / 2 - 4, h - fs * 0.85, nm, { size: fs, maxW: w * 0.6 - fs, border: this.cols[p.id] });
     return !!S;
   }
   bar(x, y, w, h, k, txt) {

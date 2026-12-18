@@ -31,34 +31,82 @@ export const orderPay = (o, tip) => o.reduce((s, f) => s + SHOP.PAY + (SHOP.EXTR
 // các viên còn thiếu của 1 đơn (đã giao d)
 export function stillNeed(c) { const left = [...c.o]; (c.d || []).forEach(f => { const i = left.indexOf(f); if (i >= 0) left.splice(i, 1); }); return left; }
 
-// ---------------- 🛡️ MONSTER DEFENSE (v2 cô 18/12: bắn thấy được, nhà có máu, quái đông dần, đợt cuối có boss) ----------------
+// ---------------- 🛡️ MONSTER DEFENSE (v3 cô 18/12 tối: đường uốn lượn như tower defense thật, em tự chọn ô xây tháp + điểm chắn rào) ----------------
 // Trận đánh = mô phỏng tất định (bước 0,05 s) chạy y hệt trên điện thoại và màn chiếu từ cùng 1 ảnh chụp 'pre'.
-// Trục x: 0 = mép trái (nhà), 1 = mép phải (quái tới). Nhà ở 0.12, quái chạm x ≤ HOUSE_X là lọt vào nhà.
+// Tiến độ x của quái: 1.04 = cổng (trên phải), 0.22 = cửa nhà (trên trái); x đổi ra điểm trên đường bằng pathAt(distOf(x)).
+// Bản đồ đơn vị 1.75 × 1: đường đi zig-zag 4 cột; tháp đứng ở ô giữa 2 cột → ô sát khúc cua bắn được 2–3 đoạn đường.
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const DEF = {
   WAVE_MS: typeof location !== 'undefined' && /[?&]fastwave/.test(location.search) ? 40000 : 120000, // ?fastwave = thử nhanh
-  COIN: 10, HOUSE: 100, REPAIR: { c: 25, hp: 40 }, REBUILD: 50, MAX_WALLS: 4, MAX_TOWERS: 3, HOUSE_X: 0.22,
+  COIN: 10, HOUSE: 100, REPAIR: { c: 25, hp: 40 }, REBUILD: 50, MAX_WALLS: 4, MAX_TOWERS: 6, HOUSE_X: 0.22, GATE_X: 1.04,
   WALLS: {
     wood: { name: 'Wood fence', img: 'df-wood', e: '🪵', c: 20, hp: 30 },
     stone: { name: 'Stone wall', img: 'df-stone', e: '🧱', c: 45, hp: 80 },
     iron: { name: 'Iron wall', img: 'df-iron', e: '🛡️', c: 90, hp: 200 },
   },
+  // range / splash = bán kính (đơn vị bản đồ, rộng bản đồ 1.75)
   TOWERS: {
-    archer: { name: 'Archer tower', img: 'df-archer', e: '🏹', c: 40, dmg: 4, cd: 0.8, range: 0.6, fly: 0.35, shot: 'df-arrow', txt: '1 arrow · fast' },
-    cannon: { name: 'Cannon tower', img: 'df-cannon', e: '💣', c: 80, dmg: 11, cd: 1.8, range: 0.55, fly: 0.6, splash: 0.07, shot: 'df-ball', txt: 'BOOM hits a group' },
-    magic: { name: 'Magic tower', img: 'df-magic', e: '🔮', c: 150, dmg: 20, cd: 1.3, range: 0.75, fly: 0.3, shot: 'df-bolt', txt: 'very strong · long range' },
+    archer: { name: 'Archer tower', img: 'df-archer', e: '🏹', c: 40, dmg: 5, cd: 0.8, range: 0.42, fly: 0.35, shot: 'df-arrow', txt: '1 arrow · fast' },
+    cannon: { name: 'Cannon tower', img: 'df-cannon', e: '💣', c: 80, dmg: 11, cd: 1.8, range: 0.4, fly: 0.6, splash: 0.1, shot: 'df-ball', txt: 'BOOM hits a group' },
+    magic: { name: 'Magic tower', img: 'df-magic', e: '🔮', c: 150, dmg: 20, cd: 1.3, range: 0.52, fly: 0.3, shot: 'df-bolt', txt: 'very strong · long range' },
   },
-  // sp = tốc độ (phần màn / giây), atk = sát thương / giây vào hàng rào, leak = máu nhà mất khi lọt vào, gold = xu khi diệt
+  // sp = tốc độ (tiến độ / giây), atk = sát thương / giây vào hàng rào, leak = máu nhà mất khi lọt vào, gold = xu khi diệt
   MON: {
     slime: { name: 'Slime', hp: 10, sp: 0.055, atk: 3, leak: 5, gold: 2, img: 'mo-slime', e: '🟢', sz: 0.2 },
-    bat: { name: 'Bat', hp: 8, sp: 0.1, atk: 0, leak: 4, gold: 3, img: 'mo-bat', e: '🦇', sz: 0.17, fly: true },
+    bat: { name: 'Bat', hp: 8, sp: 0.1, atk: 0, leak: 4, gold: 3, img: 'mo-bat', e: '🦇', sz: 0.17, fly: true }, // bay THẲNG từ cổng tới nhà, bỏ qua đường + rào
     goblin: { name: 'Goblin', hp: 22, sp: 0.065, atk: 5, leak: 8, gold: 4, img: 'mo-goblin', e: '👺', sz: 0.22 },
-    mole: { name: 'Mole', hp: 18, sp: 0.08, atk: 0, leak: 6, gold: 5, img: 'mo-mole', e: '🐀', sz: 0.2, dig: 0.4 }, // đào hầm: tháp không bắn được, rào không chặn, trồi lên ở x 0.4 (sau rào)
+    mole: { name: 'Mole', hp: 18, sp: 0.08, atk: 0, leak: 6, gold: 5, img: 'mo-mole', e: '🐀', sz: 0.2, dig: 0.4 }, // đào hầm tới x 0.4 (lỗ chuột dưới trái) rồi trồi lên
     ogre: { name: 'Ogre', hp: 75, sp: 0.04, atk: 12, leak: 15, gold: 10, img: 'mo-ogre', e: '👹', sz: 0.34 },
-    boss: { name: 'Dragon King', hp: 800, sp: 0.028, atk: 25, leak: 30, gold: 60, img: 'mo-boss', e: '🐉', sz: 0.55, boss: true },
+    boss: { name: 'Dragon King', hp: 850, sp: 0.028, atk: 25, leak: 30, gold: 60, img: 'mo-boss', e: '🐉', sz: 0.55, boss: true },
   },
 };
-export const wallX = i => 0.62 - i * 0.06;   // walls[0] = ngoài cùng
-export const towerX = i => 0.27 + i * 0.065;
+// đường: PTS = các góc (bo tròn bán kính R), TS = 8 ô tháp (chân tháp), WS = 6 điểm chắn rào (trên các đoạn dọc)
+export const MAP = { W: 1.75, H: 1, PW: 0.12, R: 0.11,
+  PTS: [[1.5, -0.12], [1.5, 0.84], [1.08, 0.84], [1.08, 0.16], [0.66, 0.16], [0.66, 0.84], [0.26, 0.84], [0.26, 0.35]],
+  TS: [[1.29, 0.71], [1.29, 0.38], [0.87, 0.46], [0.87, 0.94], [0.46, 0.71], [0.46, 0.4], [1.665, 0.6], [0.1, 0.7]],
+  WS: [[1.5, 0.3], [1.5, 0.6], [1.08, 0.5], [0.66, 0.4], [0.66, 0.66], [0.26, 0.6]],
+};
+export const PATH = (() => {
+  const P = MAP.PTS, R = MAP.R, pts = [P[0]];
+  for (let i = 1; i < P.length - 1; i++) {
+    const [ax, ay] = P[i - 1], [bx, by] = P[i], [cx, cy] = P[i + 1], l1 = Math.hypot(bx - ax, by - ay), l2 = Math.hypot(cx - bx, cy - by);
+    const p0 = [bx - (bx - ax) / l1 * R, by - (by - ay) / l1 * R], p2 = [bx + (cx - bx) / l2 * R, by + (cy - by) / l2 * R];
+    for (let k = 0; k <= 10; k++) { const t = k / 10, a = (1 - t) ** 2, b = 2 * (1 - t) * t, c = t * t; pts.push([a * p0[0] + b * bx + c * p2[0], a * p0[1] + b * by + c * p2[1]]); }
+  }
+  pts.push(P[P.length - 1]);
+  const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return { pts, cum, L: cum[cum.length - 1] };
+})();
+const SPAN = DEF.GATE_X - DEF.HOUSE_X;
+export const distOf = x => clamp((DEF.GATE_X - x) / SPAN, 0, 1) * PATH.L;  // quãng đã đi từ cổng
+export const xOfDist = d => DEF.GATE_X - d / PATH.L * SPAN;
+// điểm trên đường cách cổng d: [x, y, hướng x, hướng y]
+export function pathAt(d) {
+  const { pts, cum } = PATH; d = clamp(d, 0, PATH.L);
+  let lo = 0, hi = cum.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= d) lo = m; else hi = m; }
+  const a = pts[lo], b = pts[hi], len = cum[hi] - cum[lo] || 1, k = (d - cum[lo]) / len;
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, (b[0] - a[0]) / len, (b[1] - a[1]) / len];
+}
+// điểm gần nhất trên đường → quãng d
+function distNear(px, py) {
+  const { pts, cum } = PATH; let best = 1e9, bd = 0;
+  for (let i = 1; i < pts.length; i++) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9;
+    const t = clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1), qx = ax + dx * t, qy = ay + dy * t, e = Math.hypot(px - qx, py - qy);
+    if (e < best) { best = e; bd = cum[i - 1] + t * Math.sqrt(l2); } }
+  return bd;
+}
+export const WALL_X = MAP.WS.map(([x, y]) => xOfDist(distNear(x, y)));  // tiến độ x của từng điểm chắn
+export const wallX = s => WALL_X[s] ?? WALL_X[0];
+const GAP = 0.075 / PATH.L * SPAN;                                         // quái đứng cách rào 0.075 đơn vị bản đồ
+export const DIG_PT = pathAt(distOf(DEF.MON.mole.dig));                  // lỗ chuột chũi trồi lên
+// vị trí quái trên bản đồ (dơi bay thẳng cổng → nhà)
+export function monPos(m) {
+  if (DEF.MON[m.m]?.fly) { const a = PATH.pts[0], b = PATH.pts[PATH.pts.length - 1], k = clamp((DEF.GATE_X - m.x) / SPAN, 0, 1); return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, b[0] - a[0], b[1] - a[1]]; }
+  return pathAt(distOf(m.x));
+}
+// thứ tự ô mặc định (dữ liệu cũ chưa có ô)
+const T_ORDER = [4, 2, 0, 7, 5, 1, 3, 6], W_ORDER = [5, 3, 2, 1, 4, 0];
+
 export const waveAt = (startedAt, k) => startedAt + k * DEF.WAVE_MS;
 export const waveNo = (startedAt, now) => startedAt ? Math.max(0, Math.floor((now - startedAt) / DEF.WAVE_MS)) : 0; // số đợt đã tới
 export const bossWave = durSec => Math.max(1, Math.floor((durSec * 1000 - 30000) / DEF.WAVE_MS)); // đợt cuối còn ≥30 s trước giờ hết
@@ -77,63 +125,69 @@ export function waveList(k, boss) {
 export function waveInfo(k, boss) { const L = waveList(k, boss), c = {}; L.forEach(x => { c[x.m] = (c[x.m] || 0) + 1; }); return { n: L.length, c, hp: L.reduce((s, x) => s + DEF.MON[x.m].hp, 0) }; }
 
 export const underground = m => { const d = DEF.MON[m.m]?.dig; return !!d && m.x > d; };
+const live = m => m.st === 'walk' || m.st === 'atk';
+// dữ liệu cũ: tháp = 'archer' / rào không có ô → gán ô theo thứ tự mặc định
+export function towerList(ts) { const used = new Set(); return (ts || []).map((t, i) => { const o = typeof t === 'string' ? { k: t } : { ...t }; if (!(o.s >= 0) || used.has(o.s)) o.s = T_ORDER.find(s => !used.has(s)); used.add(o.s); return o; }).filter(t => DEF.TOWERS[t.k] && t.s != null); }
+export function wallList(ws) { const used = new Set(); return (ws || []).map(w => { const o = { ...w }; if (!(o.s >= 0) || used.has(o.s)) o.s = W_ORDER.find(s => !used.has(s)); used.add(o.s); return o; }).filter(w => DEF.WALLS[w.k] && w.s != null); }
 export class WaveSim {
   constructor(pre, k, boss) {
     this.k = k; this.t = 0; this.done = false; this.ev = []; this.shots = []; this.kills = 0; this.gold = 0; this.leaked = 0;
     this.house = pre?.house ?? DEF.HOUSE; this.house0 = this.house;
-    this.walls = (pre?.walls || []).map((w, i) => ({ k: w.k, hp: w.hp, max: DEF.WALLS[w.k]?.hp || w.hp, x: wallX(i) })).filter(w => w.hp > 0);
-    this.towers = (pre?.towers || []).map((t, i) => ({ k: t, x: towerX(i), cd: 0.3 + i * 0.2 })).filter(t => DEF.TOWERS[t.k]);
+    this.walls = wallList(pre?.walls).map(w => ({ k: w.k, s: w.s, hp: w.hp, max: DEF.WALLS[w.k].hp, x: wallX(w.s), p: MAP.WS[w.s] })).filter(w => w.hp > 0);
+    this.towers = towerList(pre?.towers).map((t, i) => ({ k: t.k, s: t.s, p: MAP.TS[t.s], cd: 0.3 + i * 0.2 }));
     this.spawn = waveList(k, boss); this.mons = []; this.si = 0; this.id = 0;
   }
   step(dt = 0.05) {
     if (this.done) return;
     this.t += dt; const t = this.t;
-    while (this.si < this.spawn.length && this.spawn[this.si].t <= t) { const s = this.spawn[this.si++], M = DEF.MON[s.m]; const hp = Math.round(M.hp * (M.boss ? 1 : 1 + 0.35 * (this.k - 1))); this.mons.push({ id: ++this.id, m: s.m, hp, max: hp, x: 1.04, st: 'walk', lane: (this.id * 37) % 5 }); if (M.boss) this.ev.push({ t, kind: 'boss' }); }
-    const alive = this.mons.filter(m => m.st === 'walk' || m.st === 'atk');
-    // quái đi / đánh hàng rào / lọt vào nhà
-    alive.forEach(m => {
-      const M = DEF.MON[m.m], front = M.fly || M.dig ? null : this.walls.filter(w => w.hp > 0).reduce((a, w) => (!a || w.x > a.x ? w : a), null);
-      const stopAt = front ? front.x + 0.035 : -1;
-      if (front && m.x <= stopAt + 0.001) { m.st = 'atk'; m.x = stopAt; front.hp -= M.atk * dt; if (front.hp <= 0) { front.hp = 0; this.ev.push({ t, kind: 'wallbreak', x: front.x, w: front.k }); } }
+    while (this.si < this.spawn.length && this.spawn[this.si].t <= t) { const s = this.spawn[this.si++], M = DEF.MON[s.m]; const hp = Math.round(M.hp * (M.boss ? 1 : 1 + 0.28 * (this.k - 1)));
+      const m = { id: ++this.id, m: s.m, hp, max: hp, x: DEF.GATE_X, st: 'walk', lane: (this.id * 37) % 5 }; [m.px, m.py, m.dx, m.dy] = monPos(m); this.mons.push(m); if (M.boss) this.ev.push({ t, kind: 'boss' }); }
+    // quái đi / đánh hàng rào trước mặt / lọt vào nhà
+    this.mons.filter(live).forEach(m => {
+      const M = DEF.MON[m.m];
+      const front = M.fly ? null : this.walls.reduce((a, w) => (w.hp > 0 && w.x + GAP <= m.x + 0.001 && !(M.dig && w.x >= M.dig) && (!a || w.x > a.x) ? w : a), null);
+      const stopAt = front ? front.x + GAP : -1;
+      if (front && m.x <= stopAt + 0.001) { m.st = 'atk'; m.x = stopAt; front.hp -= M.atk * dt; if (front.hp <= 0) { front.hp = 0; this.ev.push({ t, kind: 'wallbreak', s: front.s, w: front.k, px: front.p[0], py: front.p[1] }); } }
       else { m.st = 'walk'; m.x -= M.sp * dt; if (front && m.x < stopAt) m.x = stopAt; }
-      if (m.x <= DEF.HOUSE_X) { m.st = 'leak'; this.house = Math.max(0, this.house - M.leak); this.leaked++; this.ev.push({ t, kind: 'leak', x: m.x, d: M.leak, m: m.m }); }
+      [m.px, m.py, m.dx, m.dy] = monPos(m);
+      if (m.x <= DEF.HOUSE_X) { m.st = 'leak'; this.house = Math.max(0, this.house - M.leak); this.leaked++; this.ev.push({ t, kind: 'leak', d: M.leak, m: m.m }); }
     });
     this.walls = this.walls.filter(w => w.hp > 0);
-    // tháp bắn con gần nhà nhất trong tầm
+    // tháp bắn con gần nhà nhất trong vòng tầm bắn
     this.towers.forEach(tw => {
       const T = DEF.TOWERS[tw.k]; tw.cd -= dt; if (tw.cd > 0) return;
-      const tgt = this.mons.filter(m => (m.st === 'walk' || m.st === 'atk') && !underground(m) && m.x <= tw.x + T.range && m.x < 1).sort((a, b) => a.x - b.x)[0];
+      let tgt = null; this.mons.forEach(m => { if (live(m) && !underground(m) && Math.hypot(m.px - tw.p[0], m.py - tw.p[1]) <= T.range && (!tgt || m.x < tgt.x)) tgt = m; });
       if (!tgt) return;
-      tw.cd = T.cd; this.shots.push({ k: tw.k, from: tw.x, to: tgt.id, x: tgt.x, t0: t, land: t + T.fly });
+      tw.cd = T.cd; this.shots.push({ k: tw.k, s: tw.s, to: tgt.id, px: tgt.px, py: tgt.py, t0: t, land: t + T.fly });
     });
     // đạn tới nơi → trừ máu
     this.shots = this.shots.filter(s => {
-      if (s.land > t) { const m = this.mons.find(q => q.id === s.to); if (m && m.st !== 'dead') s.x = m.x; return true; }
-      const T = DEF.TOWERS[s.k], hit = T.splash ? this.mons.filter(m => (m.st === 'walk' || m.st === 'atk') && !underground(m) && Math.abs(m.x - s.x) <= T.splash) : this.mons.filter(m => m.id === s.to && (m.st === 'walk' || m.st === 'atk'));
-      hit.forEach(m => { m.hp -= T.dmg; if (m.hp <= 0) { m.st = 'dead'; m.dt = t; this.kills++; this.gold += DEF.MON[m.m].gold; this.ev.push({ t, kind: 'kill', x: m.x, m: m.m, g: DEF.MON[m.m].gold }); } });
-      this.ev.push({ t, kind: 'hit', x: s.x, k: s.k, n: hit.length });
+      if (s.land > t) { const m = this.mons.find(q => q.id === s.to); if (m && m.st !== 'dead' && m.st !== 'leak') { s.px = m.px; s.py = m.py; } return true; }
+      const T = DEF.TOWERS[s.k], hit = T.splash ? this.mons.filter(m => live(m) && !underground(m) && Math.hypot(m.px - s.px, m.py - s.py) <= T.splash) : this.mons.filter(m => m.id === s.to && live(m));
+      hit.forEach(m => { m.hp -= T.dmg; if (m.hp <= 0) { m.st = 'dead'; m.dt = t; this.kills++; this.gold += DEF.MON[m.m].gold; this.ev.push({ t, kind: 'kill', px: m.px, py: m.py, m: m.m, g: DEF.MON[m.m].gold }); } });
+      this.ev.push({ t, kind: 'hit', px: s.px, py: s.py, k: s.k, n: hit.length, ids: hit.map(m => m.id) });
       return false;
     });
-    const left = this.si < this.spawn.length || this.mons.some(m => m.st === 'walk' || m.st === 'atk');
+    const left = this.si < this.spawn.length || this.mons.some(live);
     if (!left && !this.shots.length) this.done = true;
-    if (t > 75) { this.mons.forEach(m => { if (m.st === 'walk' || m.st === 'atk') { m.st = 'leak'; this.house = Math.max(0, this.house - DEF.MON[m.m].leak); this.leaked++; } }); this.done = true; }
+    if (t > 75) { this.mons.forEach(m => { if (live(m)) { m.st = 'leak'; this.house = Math.max(0, this.house - DEF.MON[m.m].leak); this.leaked++; } }); this.done = true; }
   }
   run() { let i = 0; while (!this.done && i++ < 4000) this.step(); return this; }
-  result() { return { k: this.k, kills: this.kills, gold: this.gold, leaked: this.leaked, dmg: this.house0 - this.house, house: this.house, walls: this.walls.map(w => ({ k: w.k, hp: Math.max(1, Math.round(w.hp)) })), dur: Math.round(this.t * 10) / 10 }; }
+  result() { return { k: this.k, kills: this.kills, gold: this.gold, leaked: this.leaked, dmg: this.house0 - this.house, house: this.house, walls: this.walls.map(w => ({ k: w.k, s: w.s, hp: Math.max(1, Math.round(w.hp)) })), dur: Math.round(this.t * 10) / 10 }; }
 }
-export const towerDPS = e => (e?.towers || []).reduce((s, t) => { const T = DEF.TOWERS[t]; return s + (T ? T.dmg / T.cd : 0); }, 0);
-// mua hàng rào khi đã đủ ô → thay cái yếu nhất (nếu cái mới mạnh hơn)
-export function wallSlot(e, kind) {
-  const ws = e.walls || [];
-  if (ws.length < DEF.MAX_WALLS) return { ok: true, i: -1 };
-  let wi = 0; ws.forEach((w, i) => { if (w.hp < ws[wi].hp) wi = i; });
-  return DEF.WALLS[kind].hp > ws[wi].hp ? { ok: true, i: wi } : { ok: false };
+export const towerDPS = e => towerList(e?.towers).reduce((s, t) => { const T = DEF.TOWERS[t.k]; return s + (T ? T.dmg / T.cd : 0); }, 0);
+const tVal = k => DEF.TOWERS[k].c; // thay bằng tháp đắt hơn (đắt = mạnh)
+// xây tháp ở ô s: ô trống (còn chỗ) hoặc thay tháp rẻ hơn
+export function towerSlot(e, kind, s) {
+  const ts = towerList(e.towers), cur = ts.find(t => t.s === s);
+  if (cur) return tVal(kind) > tVal(cur.k) ? { ok: true, cur: cur.k } : { ok: false, cur: cur.k, why: cur.k === kind ? 'built' : 'weaker' };
+  return ts.length < DEF.MAX_TOWERS ? { ok: true } : { ok: false, why: 'full' };
 }
-export function towerSlot(e, kind) {
-  const ts = e.towers || [], val = k => DEF.TOWERS[k].dmg / DEF.TOWERS[k].cd;
-  if (ts.length < DEF.MAX_TOWERS) return { ok: true, i: -1 };
-  let wi = 0; ts.forEach((t, i) => { if (val(t) < val(ts[wi])) wi = i; });
-  return val(kind) > val(ts[wi]) ? { ok: true, i: wi } : { ok: false };
+// rào ở điểm s: điểm trống (còn chỗ), hoặc thay / làm mới bằng loại có máu cao hơn máu còn lại
+export function wallSlot(e, kind, s) {
+  const ws = wallList(e.walls), cur = ws.find(w => w.s === s);
+  if (cur) return DEF.WALLS[kind].hp > cur.hp ? { ok: true, cur: cur.k, hp: cur.hp } : { ok: false, cur: cur.k, hp: cur.hp, why: 'strong' };
+  return ws.length < DEF.MAX_WALLS ? { ok: true } : { ok: false, why: 'full' };
 }
 
 // Firebase làm mất mảng rỗng / biến mảng thành object → chuẩn hoá lại
@@ -145,8 +199,8 @@ export function ecoNorm(md, e, now) {
     e.stock = e.stock ?? 3; e.up = e.up || {}; e.srv = e.srv || 0; e.cid = e.cid || 0; e.nx = e.nx || now + 1500;
     e.q = arr(e.q).map(c => ({ ...c, o: arr(c.o), d: arr(c.d) }));
   } else {
-    e.walls = arr(e.walls); e.towers = arr(e.towers); e.house = e.house ?? DEF.HOUSE; e.kills = e.kills || 0;
-    if (e.res) e.res = { ...e.res, pre: e.res.pre ? { ...e.res.pre, walls: arr(e.res.pre.walls), towers: arr(e.res.pre.towers) } : null };
+    e.walls = wallList(arr(e.walls)); e.towers = towerList(arr(e.towers)); e.house = e.house ?? DEF.HOUSE; e.kills = e.kills || 0;
+    if (e.res) e.res = { ...e.res, pre: e.res.pre ? { ...e.res.pre, walls: wallList(arr(e.res.pre.walls)), towers: towerList(arr(e.res.pre.towers)) } : null };
   }
   return e;
 }

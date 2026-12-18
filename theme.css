@@ -167,3 +167,9 @@ body.defmode .hplay > .sub, body.defmode .htitle { color: #fff; text-shadow: 0 2
 
 .howto { display: inline-block; font-family: 'Lilita One', sans-serif; font-size: 20px; text-decoration: none; color: #fff !important; background: #4f5fd6; padding: 6px 16px; border-radius: 14px; box-shadow: 0 3px 0 #2f3a99; text-shadow: 0 2px 0 #2f3a99; margin: 4px; }
 .howto:hover { filter: brightness(1.08); }
+/* 🛡️ v3 bản đồ đường uốn lượn: bấm ô trên bản đồ để xây (cô 18/12 tối) */
+#ecotop { cursor: pointer; touch-action: manipulation; }
+.defnote.tapmap { display: block; background: #fff7d6; border-color: #f59e0b; text-align: center; font-size: 1rem; animation: tappulse 1.6s infinite; }
+@keyframes tappulse { 50% { box-shadow: 0 0 0 5px rgba(245, 158, 11, .25); } }
+.defcount { text-align: center; font-weight: 800; color: #8a5a2b; font-size: .85rem; margin: 6px 0 2px; }
+.bhead .spx { float: right; border: 0; background: #f3e1c7; color: #6b3f1d; border-radius: 10px; font-size: .9rem; padding: 2px 9px; cursor: pointer; }
