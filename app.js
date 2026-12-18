@@ -1,8 +1,8 @@
 import { connect } from './backend.js?v=2';
 import { sfx, music, musicSpeed, controls } from './sound.js?v=5';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, flavourOf, artUrl } from './scenes2d.js?v=10';
-import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, ecoNorm } from './eco.js?v=2';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, flavourOf, artUrl } from './scenes2d.js?v=11';
+import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, ecoNorm } from './eco.js?v=3';
 
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1172,7 +1172,7 @@ function hostGame(pin) {
         if (NEED2.includes(md) && ps.length < 2) return toast(`${MODES[md]} needs at least 2 players`);
         if (game.deck && !deckH) return toast('Loading questions… try again');
         const u = { status: 'playing', endsAt: api.now() + game.duration * 1000, startedAt: api.now(), round: null, boss: null, bomb: null, result: null, tugWin: null, lava: null, duel: null, king: null, fish: null, land: null };
-        ps.forEach(p => { u[`players/${p.id}/act`] = 0; u[`players/${p.id}/claim`] = null; u[`players/${p.id}/fishc`] = null; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null; });
+        ps.forEach(p => { u[`players/${p.id}/act`] = 0; u[`players/${p.id}/claim`] = null; u[`players/${p.id}/fishc`] = null; u[`players/${p.id}/accb`] = null; u[`players/${p.id}/eco`] = null; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null; });
         lavaH = null; drUsed = new Set(); kingSeen = null; landSeen = null;
         if (md === 'boss') {
           const tot = ps.length * (game.duration / 60) * BOSS_RATE;
@@ -1262,7 +1262,7 @@ function hostGame(pin) {
         const ps = playersOf(game), all = classMiss(ps).map(([k]) => k);
         const u = { status: 'lobby', endsAt: null, startedAt: null, events: null, round: null, mode: nextMode, review: review || null, reviewAll: review ? all : null, boss: null, bomb: null, result: null, tugWin: null, lava: null, duel: null, king: null, fish: null, land: null };
         ps.forEach(p => {
-          u[`players/${p.id}/act`] = 0; u[`players/${p.id}/claim`] = null; u[`players/${p.id}/fishc`] = null;
+          u[`players/${p.id}/act`] = 0; u[`players/${p.id}/claim`] = null; u[`players/${p.id}/fishc`] = null; u[`players/${p.id}/accb`] = null; u[`players/${p.id}/eco`] = null;
           u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null;
           u[`players/${p.id}/score`] = 0; u[`players/${p.id}/right`] = 0; u[`players/${p.id}/wrong`] = 0; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null;
           u[`players/${p.id}/redo`] = review && missKeys(p).length ? missKeys(p) : null; u[`players/${p.id}/miss`] = null;
@@ -1430,7 +1430,9 @@ function playerGame(pin) {
   unsubs.push(api.presence(`${MY}/online`));
   let game = null, view = null, seenEv = null, order = [], qi = 0, phase = null, deck = null, preloaded = null;
   // 🎯 cô 18/12 (nhóm tiểu học): sai chờ lâu hơn, câu sai quay lại sau 3 câu (câu điền từ thì tự xếp chữ), % đúng + kỷ lục của chính mình
-  let retry = [], qn = 0, curItem = null, curRetry = false, wrongRun = 0;
+  let retry = [], qn = 0, curItem = null, curRetry = false, wrongRun = 0, combo = 0, gainMult = 1, accDone = false;
+  // combo: đúng liền 3 câu = x2, 6 câu = x3 (sai về x1); hết giờ đúng ≥80% = +20% điểm (không áp cho đua – điểm là số bước)
+  const multOf = () => careful() && modeOf() !== 'treasure' ? (combo >= 6 ? 3 : combo >= 3 ? 2 : 1) : 1;
   const careful = () => MODE_GROUPS[0][2].includes(modeOf());
   let eco = null, ecoTab = 'q', ecoSaveT = null, ecoSel = null, ecoWarn = 0, ecoSig = '';
   const isEco = () => ['shop', 'defend'].includes(modeOf());
@@ -1524,7 +1526,7 @@ function playerGame(pin) {
       $('#quit').onclick = async () => { await api.remove(MY); };
     } else if (view === 'playing') {
       if (from === 'lobby') sfx('start');
-      retry = []; qn = 0; wrongRun = 0; svKey = ''; streak = 0; stripKey = ''; bossLvlSeen = null; drKey = ''; dState = null; vPad = null;
+      retry = []; qn = 0; wrongRun = 0; combo = 0; gainMult = 1; accDone = false; svKey = ''; streak = 0; stripKey = ''; bossLvlSeen = null; drKey = ''; dState = null; vPad = null;
       const race = modeOf() === 'race';
       setTheme(modeOf());
       $app.innerHTML = `
@@ -1555,6 +1557,7 @@ function playerGame(pin) {
           <h2>You are #${rank + 1} of ${list.length}</h2>
           ${rank >= 0 ? memeCard(list[rank], rank, memeAwards(game, list).get(me), true) : ''}
           <div class="sub">${SCORE_LBL[modeOf()] || '💰 Points'}: <b>${m.score}</b> · ✅ ${m.right} right · ❌ ${m.wrong} wrong</div>
+          ${careful() && game.players?.[me]?.accb ? `<div class="pbest rec">🎯 Careful player bonus: <b>+${game.players[me].accb}</b> (80%+ right)</div>` : ''}
           ${careful() ? bestHtml(m, from) : ''}
           <div id="mymiss"></div>
           ${podiumHtml(list)}
@@ -1564,6 +1567,11 @@ function playerGame(pin) {
       $('#quit').onclick = async () => { try { await api.remove(MY); } catch (_) {} leave(''); };
       myMissSig = null;
     }
+  }
+  async function accBonus() {
+    let add = 0;
+    await api.transaction(MY, p => { if (p === null) return null; if (!p.name || p.accb) return p; add = Math.round((p.score || 0) * 0.2); p.score = (p.score || 0) + add; p.accb = add; return p; });
+    if (add) { toast(`🎯 80%+ right! Careful player bonus +${add}`, 3500); sfx('jackpot'); }
   }
   // 🎯 thi với chính mình: % đúng so với kỷ lục cũ của em (lưu theo tên + bộ câu, trên máy này)
   function bestHtml(m, from) {
@@ -1599,7 +1607,8 @@ function playerGame(pin) {
       const i = list.findIndex(p => p.id === me);
       if ($('#prank')) $('#prank').textContent = medal(i);
       const me0 = list[i], tot0 = me0 ? me0.right + me0.wrong : 0;
-      if ($('#pacc')) $('#pacc').textContent = tot0 ? `🎯 ${Math.round((me0.right * 100) / tot0)}%` : '🎯';
+      if ($('#pacc')) { $('#pacc').textContent = (tot0 ? `🎯 ${Math.round((me0.right * 100) / tot0)}%` : '🎯') + (multOf() > 1 ? ` 🔥×${multOf()}` : ''); $('#pacc').classList.toggle('hot', multOf() > 1); }
+      if (view === 'timeup' && careful() && !accDone && me0 && tot0 >= 5 && me0.right / tot0 >= 0.8 && !['race', 'animal'].includes(modeOf())) { accDone = true; accBonus(); }
       if (view === 'playing' && ['survival', 'duel'].includes(modeOf())) svRender();
       if (view === 'playing' && modeOf() === 'draw') drawRender(list);
       if (view === 'playing' && modeOf() === 'race') renderRace($('#ptrack'), list, me, true);
@@ -1701,6 +1710,7 @@ function playerGame(pin) {
 
   function afterAnswer(stage, ok, Q) {
     bumpStat(ok ? 'right' : 'wrong', ok ? null : Q.key);
+    if (careful()) { const m0 = multOf(); combo = ok ? combo + 1 : 0; const m1 = multOf(); if (ok && m1 > m0) setTimeout(() => toast(`🔥 ${combo} right in a row! Points ×${m1}`, 1400), 400); if (!ok && m0 > 1) toast('💔 Combo lost – back to ×1', 1300); gainMult = ok && !['shop', 'defend'].includes(modeOf()) ? m1 : 1; }
     if (careful()) { if (ok) wrongRun = 0; else { wrongRun++; if (curItem) retry.push({ item: curItem, due: qn + 3 }); } }
     sfx(ok ? 'correct' : 'wrong');
     const md = modeOf(), race = md === 'race', fast = STRIP.includes(md);
@@ -1908,14 +1918,14 @@ function playerGame(pin) {
   }
   async function shopRight() {
     phase = 'hit'; streak++;
-    const bonus = streak % 3 === 0, n = shopScoops(eco.up) + (bonus ? 2 : 0), stage = $('#stage');
+    const bonus = streak % 3 === 0, n = (shopScoops(eco.up) + (bonus ? 2 : 0)) * multOf(), stage = $('#stage');
     eco.stock += n; ecoSave(); ecoRender();
     stage.innerHTML = `<div class="hitfx cream"><span>${img('ic-s' + shopFlavs(eco.up)[streak % shopFlavs(eco.up).length], 'hfimg')}</span><b>+${n} scoops!</b><small>${bonus ? '🔥 3 in a row: +2 · ' : ''}${eco.q.length ? '🍦 Customers are waiting → Serve!' : ''}</small></div>`;
     sfx('hit'); autoNext(stage, 700);
   }
   async function defRight() {
     phase = 'hit'; streak++;
-    const bonus = streak % 3 === 0, n = bonus ? 2 * DEF.COIN : DEF.COIN, stage = $('#stage');
+    const bonus = streak % 3 === 0, n = (bonus ? 2 * DEF.COIN : DEF.COIN) * multOf(), stage = $('#stage');
     eco.cash += n; ecoSave(); ecoRender();
     stage.innerHTML = `<div class="hitfx"><span>🪙</span><b>+${n} coins!</b><small>${bonus ? '🔥 3 in a row! · ' : ''}🔨 Build to stop the monsters</small></div>`;
     sfx('coin'); changeScore(s => s + n); autoNext(stage, 650);
@@ -2393,10 +2403,12 @@ function playerGame(pin) {
   }
   async function changeScore(fn) {
     let before = 0, after = 0;
+    const gm = gainMult; gainMult = 1;
     await api.transaction(MY, p => {
       if (p === null) return null;
       if (!p.name) return;
       before = p.score || 0; after = Math.max(0, Math.round(fn(before)));
+      if (gm > 1 && after > before) { after = before + (after - before) * gm; if (['race', 'animal'].includes(modeOf())) after = Math.min(GOAL, after); }
       p.score = after; return p;
     });
     return after - before;

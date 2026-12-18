@@ -156,3 +156,4 @@ body.defmode .hplay > .sub, body.defmode .htitle { color: #fff; text-shadow: 0 2
 .carefuln { color: #92400e !important; font-weight: 800; }
 .pbest { margin: 8px auto; padding: 10px 14px; border-radius: 16px; background: #eef6ff; border: 3px solid #93c5fd; font-weight: 800; color: #1e3a8a; max-width: 420px; }
 .pbest.rec { background: #fef9c3; border-color: #f59e0b; color: #92400e; animation: pop .4s; }
+.pacc.hot { background: linear-gradient(#ffd75e, #ff9f1c); color: #7c2d12; animation: pop .3s; }

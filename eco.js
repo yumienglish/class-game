@@ -43,17 +43,17 @@ export const DEF = {
     iron: { name: 'Iron wall', img: 'df-iron', e: '🛡️', c: 90, hp: 200 },
   },
   TOWERS: {
-    archer: { name: 'Archer tower', img: 'df-archer', e: '🏹', c: 40, dmg: 5, cd: 0.8, range: 0.6, fly: 0.35, shot: 'df-arrow', txt: '1 arrow · fast' },
-    cannon: { name: 'Cannon tower', img: 'df-cannon', e: '💣', c: 80, dmg: 14, cd: 1.8, range: 0.55, fly: 0.6, splash: 0.07, shot: 'df-ball', txt: 'BOOM hits a group' },
-    magic: { name: 'Magic tower', img: 'df-magic', e: '🔮', c: 150, dmg: 26, cd: 1.3, range: 0.75, fly: 0.3, shot: 'df-bolt', txt: 'very strong · long range' },
+    archer: { name: 'Archer tower', img: 'df-archer', e: '🏹', c: 40, dmg: 4, cd: 0.8, range: 0.6, fly: 0.35, shot: 'df-arrow', txt: '1 arrow · fast' },
+    cannon: { name: 'Cannon tower', img: 'df-cannon', e: '💣', c: 80, dmg: 11, cd: 1.8, range: 0.55, fly: 0.6, splash: 0.07, shot: 'df-ball', txt: 'BOOM hits a group' },
+    magic: { name: 'Magic tower', img: 'df-magic', e: '🔮', c: 150, dmg: 20, cd: 1.3, range: 0.75, fly: 0.3, shot: 'df-bolt', txt: 'very strong · long range' },
   },
   // sp = tốc độ (phần màn / giây), atk = sát thương / giây vào hàng rào, leak = máu nhà mất khi lọt vào, gold = xu khi diệt
   MON: {
     slime: { name: 'Slime', hp: 10, sp: 0.055, atk: 3, leak: 5, gold: 2, img: 'mo-slime', e: '🟢', sz: 0.2 },
-    bat: { name: 'Bat', hp: 8, sp: 0.085, atk: 0, leak: 4, gold: 3, img: 'mo-bat', e: '🦇', sz: 0.17, fly: true },
+    bat: { name: 'Bat', hp: 8, sp: 0.1, atk: 0, leak: 4, gold: 3, img: 'mo-bat', e: '🦇', sz: 0.17, fly: true },
     goblin: { name: 'Goblin', hp: 22, sp: 0.065, atk: 5, leak: 8, gold: 4, img: 'mo-goblin', e: '👺', sz: 0.22 },
     ogre: { name: 'Ogre', hp: 75, sp: 0.04, atk: 12, leak: 15, gold: 10, img: 'mo-ogre', e: '👹', sz: 0.34 },
-    boss: { name: 'Dragon King', hp: 450, sp: 0.028, atk: 25, leak: 40, gold: 60, img: 'mo-boss', e: '🐉', sz: 0.55, boss: true },
+    boss: { name: 'Dragon King', hp: 850, sp: 0.028, atk: 25, leak: 40, gold: 60, img: 'mo-boss', e: '🐉', sz: 0.55, boss: true },
   },
 };
 export const wallX = i => 0.62 - i * 0.06;   // walls[0] = ngoài cùng
@@ -63,12 +63,12 @@ export const waveNo = (startedAt, now) => startedAt ? Math.max(0, Math.floor((no
 export const bossWave = durSec => Math.max(1, Math.floor((durSec * 1000 - 30000) / DEF.WAVE_MS)); // đợt cuối còn ≥30 s trước giờ hết
 // quái đợt k: 4, 6, 8 … con; goblin từ đợt 2, dơi từ đợt 2, ogre từ đợt 3; đợt boss thêm Vua Rồng đi sau cùng
 export function waveList(k, boss) {
-  const n = 4 + 2 * (k - 1), ogre = k >= 3 ? Math.floor((k - 1) / 2) : 0, bat = k >= 2 ? Math.floor(k / 2) + 1 : 0, gob = k >= 2 ? k : 0;
+  const n = 5 + 3 * (k - 1), ogre = k >= 3 ? Math.floor((k - 1) / 2) : 0, bat = k >= 2 ? Math.floor(k * 0.75) + 1 : 0, gob = k >= 2 ? k : 0;
   const rest = Math.max(2, n - ogre - bat - gob), out = [];
   const bag = [...Array(rest).fill('slime'), ...Array(gob).fill('goblin'), ...Array(bat).fill('bat'), ...Array(ogre).fill('ogre')];
   // xen kẽ: slime đi trước, ogre đi sau
   const order = { slime: 0, bat: 1, goblin: 1, ogre: 2 };
-  bag.sort((a, b) => order[a] - order[b]).forEach((m, i) => out.push({ m, t: 0.5 + i * 0.85 }));
+  bag.sort((a, b) => order[a] - order[b]).forEach((m, i) => out.push({ m, t: 0.5 + i * 0.7 }));
   for (let i = 1; i < out.length - 1; i += 3) if (out[i].m !== out[i + 1].m) [out[i].m, out[i + 1].m] = [out[i + 1].m, out[i].m];
   if (boss) out.push({ m: 'boss', t: out.length * 0.85 + 1.5 });
   return out;
@@ -86,7 +86,7 @@ export class WaveSim {
   step(dt = 0.05) {
     if (this.done) return;
     this.t += dt; const t = this.t;
-    while (this.si < this.spawn.length && this.spawn[this.si].t <= t) { const s = this.spawn[this.si++], M = DEF.MON[s.m]; this.mons.push({ id: ++this.id, m: s.m, hp: M.hp, max: M.hp, x: 1.04, st: 'walk', lane: (this.id * 37) % 5 }); if (M.boss) this.ev.push({ t, kind: 'boss' }); }
+    while (this.si < this.spawn.length && this.spawn[this.si].t <= t) { const s = this.spawn[this.si++], M = DEF.MON[s.m]; const hp = Math.round(M.hp * (M.boss ? 1 : 1 + 0.45 * (this.k - 1))); this.mons.push({ id: ++this.id, m: s.m, hp, max: hp, x: 1.04, st: 'walk', lane: (this.id * 37) % 5 }); if (M.boss) this.ev.push({ t, kind: 'boss' }); }
     const alive = this.mons.filter(m => m.st === 'walk' || m.st === 'atk');
     // quái đi / đánh hàng rào / lọt vào nhà
     alive.forEach(m => {
