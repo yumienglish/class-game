@@ -58,7 +58,7 @@ const playersOf = g => Object.entries(g?.players || {})
 
 // ---------- Bộ từ vựng có tranh ----------
 const DECKS = {
-  hk145: { title: 'HK1 – English 4 + 5 (🐣 Grade 4 / Grade 5)', file: './decks/hk145.js?v=1', types: ['mc'], levels: true },
+  hk145: { title: 'HK1 – English 4 + 5 (🐣 Grade 4 / Grade 5)', file: './decks/hk145.js?v=2', types: ['mc'], levels: true },
   gs10: { title: 'Grade 10 – Global Success U1–5 (HK1)', file: './decks/gs10.js?v=1', types: ['vi', 'en2vi', 'spell', 'form', 'col'] },
   u8: { title: 'Unit 8 – Get Set, Go! (PET B1)', file: './decks/unit8.js?v=3', types: ['pic', 'vi', 'def', 'word2pic'] },
 };
