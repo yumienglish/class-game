@@ -189,7 +189,7 @@ body.final30::after { content: ''; position: fixed; inset: 0; z-index: 60; point
 .chests.tc .rlab { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); z-index: 3; background: var(--rc); color: #fff; font-size: .82rem; padding: 2px 10px; border-radius: 99px; white-space: nowrap; text-shadow: 0 1px 0 rgba(0, 0, 0, .3); animation: reveal .5s; }
 .chests.tc .x3 { position: absolute; top: 34%; left: 58%; z-index: 2; background: #a855f7; color: #fff; border-radius: 99px; padding: 0 6px; font-size: .9rem; }
 .r-common { --rc: #94a3b8; } .r-rare { --rc: #3b82f6; } .r-epic { --rc: #a855f7; } .r-legend { --rc: #f59e0b; } .r-bad { --rc: #ef4444; }
-.hplay > .sub { width: fit-content; max-width: 96%; margin: 8px auto 0; padding: 5px 16px; border-radius: 99px; background: rgba(25, 15, 45, .62); color: #fff; }
+body .hplay > .sub { width: fit-content; max-width: 96%; margin: 8px auto 0; padding: 5px 16px; border-radius: 99px; background: rgba(25, 15, 45, .62); color: #fff !important; text-shadow: none !important; text-align: center; }
 
 /* ---- C Fish (cô 18/12): sổ sưu tầm 12 loài + nhãn độ hiếm ---- */
 .hitfx.fishgot { position: relative; }
