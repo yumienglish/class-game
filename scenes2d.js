@@ -1971,3 +1971,100 @@ export class TreasureCove extends Scene {
       this.label(W * 0.4, H * 0.12 + (1 - Math.min(1, k / 0.2)) * -30, `👑 NEW LEADER: ${L.p.name}!`, { size: clamp(H * 0.07, 18, 38), bg: '#ffd54a', c: '#5b3400', border: '#fff' }); g.globalAlpha = 1; } }
   }
 }
+
+// =================== ⚡ SURVIVAL (C, cô 18/12): sân khấu game show – mỗi em đứng trên bục, 3 tim trên đầu ===================
+// đang hỏi: ⏳ / ✅ (không lộ đáp án); lộ đáp án: sét đánh em mất tim, hết tim → cửa sập rơi xuống, thành ma bay
+export class SurvivalStage extends Scene {
+  init() { this.ppl = []; this.cols = {}; this.R = null; this.seen = ''; this.fx = []; this.hit = {}; this.fall = {}; this.cheer = {};
+    preloadArt(['bg-stage', 'ghost', 'crown', ...ANIMALS.map((_, i) => 'an-' + i)]); }
+  geo() {
+    const W = this.w, H = this.h, n = Math.max(1, this.ppl.length), rows = n <= 8 ? 1 : n <= 18 ? 2 : 3, per = Math.ceil(n / rows);
+    const sz = clamp(Math.min(H * [0.36, 0.24, 0.18][rows - 1], ((W * 0.9) / per) * 0.62), 30, 140);
+    return { W, H, n, rows, per, sz };
+  }
+  slot(i, G) {
+    const row = Math.min(G.rows - 1, Math.floor(i / G.per)), k = i - row * G.per, cnt = row < G.rows - 1 ? G.per : G.n - G.per * (G.rows - 1);
+    const ys = [[0.86], [0.6, 0.93], [0.5, 0.72, 0.94]][G.rows - 1];
+    return { x: G.W * (0.05 + 0.9 * ((k + 0.5) / Math.max(1, cnt))) + (row % 2 ? G.sz * 0.25 : 0), y: G.H * ys[row] - G.sz * 0.3 };
+  }
+  update(list, R) {
+    this.ppl = byJoin(list); this.cols = colorsOf(list); this.R = R;
+    const key = R ? R.n + R.state : '';
+    if (key === this.seen) return;
+    const first = this.seen === ''; this.seen = key;
+    if (!R || R.state !== 'reveal' || first) return;
+    const G = this.geo(), lost = R.lost || [];
+    this.ppl.forEach((p, i) => {
+      const s = this.slot(i, G);
+      if (lost.includes(p.id)) { this.hit[p.id] = this.t; this.fx.push({ k: 'bolt', x: s.x, y: s.y - G.sz * 0.6, t: this.t, seed: Math.random() * 99 });
+        this.say(s.x, s.y - G.sz * 1.5, '💔', '#ff4d6d', clamp(G.sz * 0.5, 18, 46));
+        if ((p.hearts || 0) <= 0) this.fall[p.id] = this.t + 0.45; }
+      else if ((p.hearts || 0) > 0) this.cheer[p.id] = this.t;
+    });
+    if (lost.length) { this.flash = 0.7; this.flashC = '255,255,210'; this.shake(8, 0.4); this.sfx('boom'); }
+    else this.say(G.W / 2, G.H * 0.3, 'Everyone is safe!', '#fff', clamp(G.H * 0.1, 26, 60), { star: 'rgba(80,220,140,.6)', life: 1.8 });
+    const alive = this.ppl.filter(p => (p.hearts || 0) > 0);
+    if (alive.length === 1 && this.ppl.length > 1) { this.last = { p: alive[0], t: this.t + 0.8 }; this.confetti(['#ffd60a', '#ff4d6d', '#4cc9f0', '#80ed99', '#c77dff']); }
+  }
+  step() { this.fx = this.fx.filter(f => this.t - f.t < 0.6); }
+  heart(x, y, s, on) {
+    const g = this.g; g.save(); g.translate(x, y); g.scale(s / 20, s / 20);
+    g.beginPath(); g.moveTo(0, 6); g.bezierCurveTo(-10, -2, -9, -10, -4.5, -10); g.bezierCurveTo(-2, -10, 0, -8, 0, -6); g.bezierCurveTo(0, -8, 2, -10, 4.5, -10); g.bezierCurveTo(9, -10, 10, -2, 0, 6); g.closePath();
+    g.fillStyle = on ? '#ff3b5c' : 'rgba(40,30,60,.75)'; g.fill(); g.lineWidth = 2; g.strokeStyle = on ? '#fff' : 'rgba(255,255,255,.4)'; g.stroke();
+    if (on) { g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.ellipse(-4, -6, 2, 1.3, -0.5, 0, 7); g.fill(); }
+    g.restore();
+  }
+  draw() {
+    const g = this.g, G = this.geo(), { W, H, sz } = G, R = this.R;
+    if (!this.cover('bg-stage', 0.9, H)) { g.fillStyle = '#2a1650'; g.fillRect(0, 0, W, H); }
+    const alive = this.ppl.filter(p => (p.hearts || 0) > 0 || (this.fall[p.id] && this.t < this.fall[p.id] + 1.2));
+    // đèn rọi xuống các bạn còn trong cuộc
+    g.save(); g.globalCompositeOperation = 'lighter';
+    alive.forEach(p => { const i = this.ppl.indexOf(p), s = this.slot(i, G), gr = g.createLinearGradient(0, 0, 0, s.y);
+      gr.addColorStop(0, 'rgba(255,250,220,0)'); gr.addColorStop(1, 'rgba(255,250,220,.16)'); g.fillStyle = gr;
+      g.beginPath(); g.moveTo(s.x - sz * 0.15, 0); g.lineTo(s.x + sz * 0.15, 0); g.lineTo(s.x + sz * 0.6, s.y + sz * 0.1); g.lineTo(s.x - sz * 0.6, s.y + sz * 0.1); g.fill(); });
+    g.restore();
+    const ord = this.ppl.map((p, i) => [p, this.slot(i, G)]).sort((a, b) => a[1].y - b[1].y);
+    ord.forEach(([p, s]) => {
+      const hp = p.hearts || 0, fk = this.fall[p.id] != null ? this.t - this.fall[p.id] : -1, out = hp <= 0, col = this.cols[p.id];
+      // bục
+      const pw = sz * 0.95, ph = sz * 0.42, py = s.y;
+      g.fillStyle = out ? '#3b3350' : col; this.rr(s.x - pw / 2, py, pw, ph, sz * 0.08); g.fill();
+      g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(s.x - pw / 2, py + ph * 0.55, pw, ph * 0.45);
+      g.fillStyle = out ? '#55496e' : 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(s.x, py, pw / 2, sz * 0.09, 0, 0, 7); g.fill();
+      if (out && fk >= 0) { g.fillStyle = '#120c20'; g.beginPath(); g.ellipse(s.x, py, pw * 0.36 * Math.min(1, fk * 4 + 0.3), sz * 0.06, 0, 0, 7); g.fill(); } // cửa sập
+      const ai = ANIMALS.indexOf(p.avatar), hk = this.t - (this.hit[p.id] ?? -9), ck = this.t - (this.cheer[p.id] ?? -9);
+      const pend = this.fall[p.id] != null && fk < 0;
+      if (!out || pend || (fk >= 0 && fk < 0.9)) {
+        let y = py, alpha = 1, rot = 0, lift = Math.abs(Math.sin(this.t * 2.2 + s.x)) * sz * 0.02;
+        if (ck < 0.7) lift = Math.sin((ck / 0.7) * Math.PI) * sz * 0.3;
+        if (hk < 0.8) rot = Math.sin(hk * 40) * 0.15 * (1 - hk / 0.8);
+        if (out && !pend && fk >= 0) { y = py + fk * fk * sz * 3; alpha = Math.max(0, 1 - fk / 0.9); g.save(); g.beginPath(); g.rect(0, 0, W, py); g.clip(); }
+        g.globalAlpha = alpha * (p.online === false ? 0.5 : 1);
+        (ai >= 0 && this.pic('an-' + ai, s.x, y - lift, sz, { rot, tint: '#ff2d2d', tintA: hk < 0.6 ? 0.55 * (1 - hk / 0.6) : 0 })) || this.drawSprite(p.avatar || '🙂', s.x, y - lift - sz * 0.45, sz * 0.8);
+        g.globalAlpha = 1; if (out && !pend && fk >= 0) g.restore();
+      }
+      if (out && !pend && (fk < 0 || fk > 0.6)) { const a = fk < 0 ? 0.75 : Math.min(0.75, (fk - 0.6) * 2); g.globalAlpha = a;
+        this.pic('ghost', s.x + Math.sin(this.t * 1.5 + s.x) * sz * 0.1, py - sz * 0.35 - Math.sin(this.t * 2 + s.x) * sz * 0.08 - (fk >= 0 ? Math.min(1, fk - 0.6) * sz * 0.2 : sz * 0.2), sz * 0.6); g.globalAlpha = 1; }
+      // tim
+      if (!out || pend) { const hs = clamp(sz * 0.2, 10, 26); for (let k = 0; k < 3; k++) this.heart(s.x + (k - 1) * hs * 1.15, py - sz * 1.12, hs, k < hp); }
+      // ⏳ / ✅ khi đang hỏi
+      if (R && R.state === 'q' && !out) { const done = p.ans && p.ans.n === R.n, bx = s.x + sz * 0.45, by = py - sz * 0.8, r = clamp(sz * 0.17, 9, 22);
+        g.fillStyle = done ? '#22c55e' : 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(bx, by, r, 0, 7); g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+        this.emoji(done ? '✔️' : '⏳', bx, by + 1, r * 1.1); }
+      this.label(s.x, py + ph * 0.55, p.name, { size: clamp(sz * 0.19, 10, 20), maxW: pw * 1.1, bg: out ? 'rgba(60,50,80,.9)' : 'rgba(255,255,255,.95)', c: out ? '#b9b0d0' : '#2b1a10', border: out ? null : col });
+    });
+    // sét
+    this.fx.forEach(f => { const k = (this.t - f.t) / 0.6; if (f.k !== 'bolt') return;
+      g.save(); g.globalAlpha = 1 - k; g.strokeStyle = '#fff6a8'; g.lineWidth = sz * 0.09; g.lineJoin = 'round'; g.shadowColor = '#ffe066'; g.shadowBlur = 18;
+      g.beginPath(); let x = f.x + Math.sin(f.seed) * 30, y = 0; g.moveTo(x, y); const n = 7;
+      for (let s = 1; s <= n; s++) { y = (f.y * s) / n; x = s === n ? f.x : f.x + Math.sin(f.seed + s * 2.3) * sz * 0.5 * (1 - s / n); g.lineTo(x, y); }
+      g.stroke(); g.lineWidth = sz * 0.035; g.strokeStyle = '#fff'; g.stroke(); g.restore(); });
+    // góc trên: còn bao nhiêu bạn
+    const left = this.ppl.filter(p => (p.hearts || 0) > 0).length, fs = clamp(H * 0.05, 14, 26);
+    this.label(fs * 4.6, fs * 1.2, `🧍 ${left} / ${this.ppl.length} left`, { size: fs, bg: 'rgba(20,10,40,.85)', c: '#ffe28a', border: '#ffb703' });
+    const L = this.last; if (L && this.t > L.t) { const i = this.ppl.findIndex(p => p.id === L.p.id); if (i >= 0) { const s = this.slot(i, G);
+      this.pic('crown', s.x, s.y - sz * 1.3 + Math.sin(this.t * 3) * 3, sz * 0.4);
+      this.label(W / 2, H * 0.14, `👑 LAST ONE STANDING: ${L.p.name}!`, { size: clamp(H * 0.065, 18, 40), bg: '#ffd54a', c: '#5b3400', border: '#fff' }); } }
+  }
+}

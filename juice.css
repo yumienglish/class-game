@@ -203,3 +203,12 @@ body.final30::after { content: ''; position: fixed; inset: 0; z-index: 60; point
 .fdex img.nw { animation: dexpop .9s .3s both; }
 @keyframes dexpop { 0% { transform: scale(0) rotate(-30deg); } 60% { transform: scale(1.6) rotate(10deg); } 100% { transform: scale(1); } }
 .hitfx.fishgot > b { font-size: 2rem; line-height: 1.1; text-align: center; }
+
+/* ---- C Survival (cô 18/12): câu hỏi gọn ở trên, sân khấu game show bên dưới ---- */
+.svwrap.sv2 { grid-template-columns: 1fr; gap: 8px; margin: 4px 0; }
+.sv2 .svq .qcard { padding: 8px 14px; min-height: 0; }
+.sv2 .svq .qtext { font-size: 1.45rem; }
+.sv2 .svq .answers { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.sv2 .svq .ans { min-height: 52px; padding: 8px 10px; font-size: 1.05rem; }
+.sv2 .svq .msg { margin: 6px 0 0; padding: 6px 12px; }
+.sv2 .svhead { margin-bottom: 4px; }

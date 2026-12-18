@@ -1,7 +1,7 @@
 import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, flavourOf, artUrl } from './scenes2d.js?v=22';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, flavourOf, artUrl } from './scenes2d.js?v=23';
 import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=4';
 import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, STARTER } from './eco.js?v=7';
 
@@ -1298,7 +1298,7 @@ function hostGame(pin) {
           <div class="htop"><div class="htitle">${MODES[md].split(' ')[0]} ${esc(game.title)}</div><div class="hpin">PIN ${fmtPin(pin)}</div><div id="htimer" class="htimer"></div></div>
           ${md === 'treasure' ? '<div id="tcove" class="scene"></div><div class="sub">Right answer = open a chest 🧰 · 🟫 wood = safe · ⬜ silver = steal · 🟨 gold = 💎 or 💣</div>'
             : md === 'race' ? `<div id="race" class="race"></div><div class="sub">First to <b>${GOAL}</b> steps reaches the treasure 🏴‍☠️</div>`
-            : md === 'survival' ? `<div class="svwrap"><div id="svq" class="svq"></div><div id="svp" class="svp"></div></div>`
+            : md === 'survival' ? `<div class="svwrap sv2"><div id="svq" class="svq"></div><div id="svs" class="scene"></div></div>`
             : md === 'boss' ? '<div id="boss" class="scene"></div><div class="sub">Right answer = hit the boss ⚔️ · 3 in a row = CRIT · Wrong = the boss heals 💚</div>'
             : md === 'bomb' ? '<div id="bomb" class="scene"></div><div class="sub">Got the 💣? Answer right to pass it! Nobody knows when it goes BOOM…</div>'
             : md === 'tug' ? '<div id="tug" class="scene"></div><div class="sub">Pull the 🚩 past your team’s line to win!</div>'
@@ -1434,6 +1434,7 @@ function hostGame(pin) {
           if (R?.state === 'reveal') sfx(R.lost?.length ? 'robbed' : 'correct');
           else if (R) sfx('pop');
         }
+        sceneOf($('#svs'), SurvivalStage, { reserve: 470, minH: 220, maxH: 460 })?.update(list, R);
         if ($('#svp')) $('#svp').innerHTML = list.map(p => `<div class="svpl ${p.hearts > 0 ? '' : 'out'} ${R && R.state === 'reveal' && (R.lost || []).includes(p.id) ? 'hit' : ''}">
           <span class="av">${p.hearts > 0 ? p.avatar : '💀'}</span><span class="nm">${esc(p.name)}</span><span class="hs">${heartsHtml(p.hearts)}</span>
           <span class="ok">${R && R.state === 'q' && p.hearts > 0 ? (p.ans && p.ans.n === R.n ? '✅' : '⏳') : ''}</span></div>`).join('');
