@@ -165,3 +165,28 @@ body.final30::after { content: ''; position: fixed; inset: 0; z-index: 60; point
 .pstrip { flex-wrap: wrap; }
 .pstrip .bch { flex-basis: 100%; text-align: center; padding: 4px 8px; border-radius: 12px; background: #7f1d1d; color: #fff; font-weight: 800; animation: pulse 1s infinite; }
 .pstrip .bch b { color: #ffe066; }
+
+/* ---- C Treasure (cô 18/12): 3 hạng rương gỗ / bạc / vàng, lắc rồi bật mở, nhãn độ hiếm ---- */
+.chests.tc .chest { aspect-ratio: auto; min-height: 150px; position: relative; overflow: visible; gap: 3px; padding: 10px 4px 8px; font-size: 1rem;
+  background: radial-gradient(ellipse at 50% 85%, #fff7df 0 55%, #ffe9b8 56%); box-shadow: 0 6px 0 #d9a85a; }
+.chests.tc .chest.tier1 { background: radial-gradient(ellipse at 50% 85%, #f6f9ff 0 55%, #dce7f5 56%); box-shadow: 0 6px 0 #94a3b8; }
+.chests.tc .chest.tier2 { background: radial-gradient(ellipse at 50% 85%, #fff9da 0 55%, #ffe27a 56%); box-shadow: 0 6px 0 #d08a00, 0 0 18px rgba(255, 190, 0, .55); }
+.tchest { width: 84%; max-width: 120px; height: auto; display: block; }
+.chest.tier2 .tchest { filter: drop-shadow(0 0 6px rgba(255, 220, 80, .9)); }
+.tname { font-size: .95rem; font-weight: 900; color: #5b3a1e; line-height: 1; }
+.thint { display: flex; gap: 4px; justify-content: center; } .thint img { height: 26px; width: auto; }
+.chest.shaking { animation: tshake .75s ease-in forwards !important; }
+@keyframes tshake { 0% { transform: scale(1); } 20% { transform: rotate(-8deg) scale(1.05); } 40% { transform: rotate(8deg) scale(1.08); } 60% { transform: rotate(-10deg) scale(1.1); } 80% { transform: rotate(10deg) scale(1.14); } 100% { transform: scale(1.16); } }
+.chests.tc .chest.open { justify-content: center; }
+.chests.tc .chest.picked { animation: reveal .5s; z-index: 2; box-shadow: 0 6px 0 var(--rc), 0 0 0 4px #fff, 0 0 26px var(--rc); }
+.chests.tc .pim { height: 64px; width: auto; position: relative; z-index: 1; }
+.chests.tc .chest.other .pim { height: 44px; }
+.chests.tc .chest small { position: relative; z-index: 1; font-weight: 900; font-size: 1rem; }
+.chests.tc .chest .rays { position: absolute; inset: -14%; border-radius: 50%; z-index: 0; opacity: .5; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, var(--rc) 0 12deg, transparent 12deg 30deg); animation: tspin 6s linear infinite;
+  -webkit-mask: radial-gradient(circle, #000 25%, transparent 68%); mask: radial-gradient(circle, #000 25%, transparent 68%); }
+@keyframes tspin { to { transform: rotate(360deg); } }
+.chests.tc .rlab { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); z-index: 3; background: var(--rc); color: #fff; font-size: .82rem; padding: 2px 10px; border-radius: 99px; white-space: nowrap; text-shadow: 0 1px 0 rgba(0, 0, 0, .3); animation: reveal .5s; }
+.chests.tc .x3 { position: absolute; top: 34%; left: 58%; z-index: 2; background: #a855f7; color: #fff; border-radius: 99px; padding: 0 6px; font-size: .9rem; }
+.r-common { --rc: #94a3b8; } .r-rare { --rc: #3b82f6; } .r-epic { --rc: #a855f7; } .r-legend { --rc: #f59e0b; } .r-bad { --rc: #ef4444; }
+.hplay > .sub { width: fit-content; max-width: 96%; margin: 8px auto 0; padding: 5px 16px; border-radius: 99px; background: rgba(25, 15, 45, .62); color: #fff; }

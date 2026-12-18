@@ -1,8 +1,8 @@
 import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, flavourOf, artUrl } from './scenes2d.js?v=18';
-import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=3';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, flavourOf, artUrl } from './scenes2d.js?v=19';
+import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=4';
 import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, STARTER } from './eco.js?v=7';
 
 const $app = document.getElementById('app');
@@ -59,7 +59,7 @@ const medal = i => ['🥇', '🥈', '🥉'][i] || '#' + (i + 1);
 const joinUrl = pin => location.origin + location.pathname + '?pin=' + pin + (api.local ? '&demo' : '');
 const playersOf = g => Object.entries(g?.players || {})
   .filter(([, p]) => p && p.name)
-  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null, eco: p.eco || null, miss: p.miss || {}, hist: p.hist ?? null, fixed: p.fixed || {}, redo: p.redo || null, team: p.team ?? null, booms: p.booms || 0, pass: p.pass || null, gd: p.gd || null, skip: p.skip ?? null, draw: p.draw || null, act: p.act || 0, claim: p.claim || null, fishc: p.fishc || null, lv: p.lv || null }))
+  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null, eco: p.eco || null, miss: p.miss || {}, hist: p.hist ?? null, fixed: p.fixed || {}, redo: p.redo || null, team: p.team ?? null, booms: p.booms || 0, pass: p.pass || null, gd: p.gd || null, skip: p.skip ?? null, draw: p.draw || null, act: p.act || 0, claim: p.claim || null, fishc: p.fishc || null, lv: p.lv || null, ck: p.ck || null }))
   .sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
 
 // ---------- Bộ từ vựng có tranh ----------
@@ -362,6 +362,26 @@ function rollPrize() {
   let r = Math.random() * PRIZES.reduce((s, p) => s + p.w, 0);
   for (const p of PRIZES) if ((r -= p.w) < 0) return p;
   return PRIZES[0];
+}
+// C (cô 18/12): 3 hạng rương nhìn thấy trước – gỗ an toàn, bạc có trộm / ×2, vàng = 💎 hoặc 💣 (liều thì to)
+const P_ = (label) => PRIZES.find(p => p.label === label);
+const TIERS = [
+  { name: 'Wood', hint: ['ui-coins'], pool: [['+10', 6], ['+20', 6], ['+30', 4], ['Empty', 2]] },
+  { name: 'Silver', hint: ['mys-bag', 'mys-thief'], pool: [['+30', 4], ['+50', 5], ['Steal!', 5], ['Double!', 3], ['Empty', 2], ['Oops! -10%', 1]] },
+  { name: 'Gold', hint: ['mys-gem', 'mys-bomb'], pool: [['+100', 4], ['Triple!', 2], ['Double!', 3], ['Swap!', 2], ['Oops! -10%', 4], ['Empty', 3]] },
+];
+const PRIZE_ART = { '+10': 'mys-coins', '+20': 'mys-coins', '+30': 'mys-bag', '+50': 'mys-bag', '+100': 'mys-gem', 'Double!': 'mys-x2', 'Triple!': 'mys-x2', 'Steal!': 'mys-thief', 'Swap!': 'mys-swap', 'Oops! -10%': 'mys-bomb' };
+const RARITY = p => p.n >= 100 || p.n === 3 ? ['legend', 'LEGENDARY!'] : p.type === 'mul' || p.type === 'swap' ? ['epic', 'EPIC!'] : p.n >= 50 || p.type === 'steal' ? ['rare', 'RARE!'] : p.type === 'lose' ? ['bad', 'TRAP!'] : p.type === 'none' ? ['bad', 'EMPTY…'] : ['common', 'NICE!'];
+const rollTier = () => { const r = Math.random(); return r < 0.5 ? 0 : r < 0.85 ? 1 : 2; };
+function rollFrom(t) { const pool = TIERS[t].pool; let r = Math.random() * pool.reduce((s, x) => s + x[1], 0); for (const [l, w] of pool) if ((r -= w) < 0) return P_(l); return P_(pool[0][0]); }
+const CHEST_COL = [['#c98a4b', '#dca068', '#5b3a1e', '#facc15'], ['#cbd5e1', '#eef2f7', '#64748b', '#60a5fa'], ['#f6b51e', '#ffd659', '#a0520c', '#f43f5e']];
+function chestSvg(t) {
+  const [b, l, m, k] = CHEST_COL[t];
+  return `<svg class="tchest t${t}" viewBox="0 0 120 104" aria-hidden="true"><g stroke="#3b2410" stroke-width="4" stroke-linejoin="round">
+    <rect x="10" y="50" width="100" height="48" rx="6" fill="${b}"/>${t === 0 ? '<path d="M14 66H106M14 82H106" stroke="rgba(80,45,15,.45)" stroke-width="3"/>' : ''}
+    <rect x="25" y="50" width="12" height="48" fill="${m}"/><rect x="83" y="50" width="12" height="48" fill="${m}"/>
+    <g class="lid"><path d="M10 52V34Q10 12 60 12Q110 12 110 34V52Z" fill="${l}"/><rect x="25" y="16" width="12" height="36" fill="${m}" stroke="none"/><rect x="83" y="16" width="12" height="36" fill="${m}" stroke="none"/></g>
+    <rect x="50" y="42" width="20" height="24" rx="4" fill="${k}"/><circle cx="60" cy="53" r="3" fill="#3b2410" stroke="none"/></g></svg>`;
 }
 
 // ---------- Bảng xếp hạng (các hàng trượt lên/xuống khi đổi hạng) ----------
@@ -1271,9 +1291,10 @@ function hostGame(pin) {
       setTheme(md);
       if (!intro({ mode: md, title: introTitle(md), goal: introGoal(md), startAt: game.startedAt })) { if (from === 'lobby') sfx('start'); if (from) wipe(); }
       $app.innerHTML = `
-        <div class="hplay ${md === 'treasure' ? '' : 'wide'}">
+        <div class="hplay wide">
           <div class="htop"><div class="htitle">${MODES[md].split(' ')[0]} ${esc(game.title)}</div><div class="hpin">PIN ${fmtPin(pin)}</div><div id="htimer" class="htimer"></div></div>
-          ${md === 'race' ? `<div id="race" class="race"></div><div class="sub">First to <b>${GOAL}</b> steps reaches the treasure 🏴‍☠️</div>`
+          ${md === 'treasure' ? '<div id="tcove" class="scene"></div><div class="sub">Right answer = open a chest 🧰 · 🟫 wood = safe · ⬜ silver = steal · 🟨 gold = 💎 or 💣</div>'
+            : md === 'race' ? `<div id="race" class="race"></div><div class="sub">First to <b>${GOAL}</b> steps reaches the treasure 🏴‍☠️</div>`
             : md === 'survival' ? `<div class="svwrap"><div id="svq" class="svq"></div><div id="svp" class="svp"></div></div>`
             : md === 'boss' ? '<div id="boss" class="scene"></div><div class="sub">Right answer = hit the boss ⚔️ · 3 in a row = CRIT · Wrong = the boss heals 💚</div>'
             : md === 'bomb' ? '<div id="bomb" class="scene"></div><div class="sub">Got the 💣? Answer right to pass it! Nobody knows when it goes BOOM…</div>'
@@ -1439,7 +1460,8 @@ function hostGame(pin) {
           api.push(`${P}/events`, { t: api.now(), text: `${TEAMS[team].e} ${TEAMS[team].name} pulled the flag home! 🏆`, kind: 'win' });
           setTimeout(() => api.update(P, { status: 'ended' }), 3200);
         }
-      } else renderBoard($('#board'), list, null, 66);
+      } else if (md === 'treasure') sceneOf($('#tcove'), TreasureCove)?.update(list);
+      else renderBoard($('#board'), list, null, 66);
       const evs = Object.entries(game.events || {}).sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(-6).reverse();
       const top = evs[0]?.[0] || null;
       if (top !== lastEv) {
@@ -2450,24 +2472,29 @@ function playerGame(pin) {
 
   function showChests() {
     phase = 'chest';
-    const prizes = [rollPrize(), rollPrize(), rollPrize()];
+    const tiers = [rollTier(), rollTier(), rollTier()].sort((a, b) => a - b), prizes = tiers.map(rollFrom);
     const stage = $('#stage');
     stage.innerHTML = `
-      <div class="msg good">✅ Correct! Pick a box 👇</div>
-      <div class="chests">${[0, 1, 2].map(i => `<button class="chest" data-i="${i}">🎁</button>`).join('')}</div>
+      <div class="msg good">✅ Correct! Pick a chest 👇</div>
+      <div class="chests tc">${tiers.map((t, i) => `<button class="chest tier${t}" data-i="${i}">${chestSvg(t)}<span class="tname">${TIERS[t].name}</span><span class="thint">${TIERS[t].hint.map(h => `<img src="${artUrl(h)}" alt="">`).join('')}</span></button>`).join('')}</div>
       <div id="after"></div>`;
     sfx('chests');
     stage.querySelectorAll('.chest').forEach(b => b.onclick = () => {
       if (phase !== 'chest') return;
       phase = 'opened';
-      sfx('open');
       const pick = +b.dataset.i;
-      stage.querySelectorAll('.chest').forEach((c, k) => {
-        const p = prizes[k];
-        c.classList.add('open', k === pick ? 'picked' : 'other');
-        c.innerHTML = `<span class="pi">${p.icon}</span><small>${esc(p.label)}</small>`;
-      });
-      applyPrize(prizes[pick]);
+      api.update(MY, { ck: { r: tiers[pick], t: api.now() } }).catch(() => {});
+      b.classList.add('shaking');
+      stage.querySelectorAll('.chest').forEach((c, k) => { if (k !== pick) c.classList.add('other'); });
+      setTimeout(() => {
+        sfx('open');
+        stage.querySelectorAll('.chest').forEach((c, k) => {
+          const p = prizes[k], [rc, rl] = RARITY(p), im = PRIZE_ART[p.label];
+          c.classList.remove('shaking'); c.classList.add('open', k === pick ? 'picked' : 'other', 'r-' + rc);
+          c.innerHTML = `${k === pick ? `<span class="rays"></span><b class="rlab">${rl}</b>` : ''}${im ? `<img class="pim" src="${artUrl(im)}" alt="">` : `<span class="pi">${p.icon}</span>`}${p.n === 3 ? '<b class="x3">×3</b>' : ''}<small>${esc(p.label)}</small>`;
+        });
+        applyPrize(prizes[pick]);
+      }, 750);
     });
   }
 

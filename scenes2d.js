@@ -7,6 +7,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 const lerp = (a, b, k) => a + (b - a) * k;
 const easeOut = k => 1 - (1 - clamp(k, 0, 1)) ** 3;
+const easeInOut = k => (k = clamp(k, 0, 1), k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
 const byJoin = list => [...list].sort((a, b) => a.joinedAt - b.joinedAt || (a.id < b.id ? -1 : 1));
 const colorsOf = list => { const m = {}; byJoin(list).forEach((p, i) => { m[p.id] = PAL[i % PAL.length]; }); return m; };
 
@@ -1757,5 +1758,157 @@ export class LobbyIsland extends Scene {
       }
       this.label(s.x, s.y + clamp(sz * 0.13, 10, 18), p.name, { size: clamp(sz * 0.2, 12, 22), maxW: sz * 1.6, border: this.cols[p.id] });
     });
+  }
+}
+
+// =================== 🏴‍☠️ TREASURE (C, cô 18/12): bãi biển, mỗi em đứng cạnh đống vàng của mình ===================
+// em chọn rương → rương đúng màu (gỗ / bạc / vàng) bật mở trên đầu, vàng bay vào đống; trộm = gấu mèo chạy sang; đổi = mũi tên xoay
+const CHEST_C = [{ b: '#c98a4b', l: '#dca068', m: '#5b3a1e', k: '#facc15' }, { b: '#cbd5e1', l: '#eef2f7', m: '#64748b', k: '#60a5fa' }, { b: '#f6b51e', l: '#ffd659', m: '#a0520c', k: '#f43f5e' }];
+export class TreasureCove extends Scene {
+  init() { this.ppl = []; this.cols = {}; this.prev = null; this.ck = {}; this.fx = []; this.joy = {}; this.hurt = {}; this.lead = null; this.leadFx = null; this.parrot = { t: 5, x: -1 };
+    preloadArt(['home-bg', 'mys-thief', 'mys-swap', 'mys-gem', 'mys-bomb', 'crown', 'medal1', 'medal2', 'medal3', 'ui-parrot', ...ANIMALS.map((_, i) => 'an-' + i)]); }
+  geo() {
+    const W = this.w, H = this.h, n = Math.max(1, this.ppl.length), rows = n <= 6 ? 1 : n <= 14 ? 2 : 3, per = Math.ceil(n / rows);
+    const sz = clamp(Math.min(H * [0.34, 0.25, 0.19][rows - 1], ((W * 0.72) / per) * 0.6), 34, 150);
+    return { W, H, n, rows, per, sz };
+  }
+  slot(i, G) {
+    const row = Math.min(G.rows - 1, Math.floor(i / G.per)), k = i - row * G.per, cnt = row < G.rows - 1 ? G.per : G.n - G.per * (G.rows - 1);
+    const x = G.W * (0.04 + 0.72 * ((k + 0.5) / Math.max(1, cnt))) + (row % 2 ? G.sz * 0.22 : 0) - G.sz * 0.2;
+    const ys = [[0.88], [0.7, 0.93], [0.6, 0.77, 0.94]][G.rows - 1];
+    return { x, y: G.H * ys[row] };
+  }
+  at(id) { const G = this.geo(), i = this.ppl.findIndex(p => p.id === id); return i < 0 ? null : { ...this.slot(i, G), sz: G.sz }; }
+  update(list) {
+    this.ppl = byJoin(list); this.cols = colorsOf(list);
+    const sc = p => p.score || 0, best = [...list].sort((a, b) => sc(b) - sc(a));
+    if (!this.prev) { this.prev = {}; list.forEach(p => { this.prev[p.id] = sc(p); this.ck[p.id] = p.ck?.t || 0; }); this.lead = best[0]?.id || null; return; }
+    this.ppl.forEach(p => { if (p.ck && p.ck.t !== (this.ck[p.id] || 0)) { this.ck[p.id] = p.ck.t; this.fx.push({ k: 'chest', id: p.id, tier: clamp(p.ck.r | 0, 0, 2), t: this.t }); } });
+    const ds = this.ppl.map(p => ({ p, old: this.prev[p.id] ?? sc(p), d: sc(p) - (this.prev[p.id] ?? sc(p)) })).filter(x => x.d);
+    this.ppl.forEach(p => { this.prev[p.id] = sc(p); });
+    const used = new Set();
+    ds.filter(x => x.d < 0).forEach(v => {
+      used.add(v.p.id); this.hurt[v.p.id] = this.t;
+      const m = ds.find(x => !used.has(x.p.id) && x.d === -v.d);
+      if (m) { used.add(m.p.id); const swap = sc(m.p) === v.old && sc(v.p) === m.old;
+        this.fx.push({ k: swap ? 'swap' : 'thief', from: v.p.id, to: m.p.id, n: m.d, t: this.t }); this.sfx(swap ? 'swap' : 'steal');
+        const a = this.at(v.p.id); if (a) this.say(a.x, a.y - a.sz * 1.1, `-${-v.d}`, '#ff5a5a', clamp(a.sz * 0.42, 16, 40));
+      } else { this.fx.push({ k: 'boom', id: v.p.id, t: this.t }); const a = this.at(v.p.id);
+        if (a) { this.say(a.x, a.y - a.sz * 1.1, `💸 -${-v.d}`, '#ff5a5a', clamp(a.sz * 0.38, 15, 36)); this.burst(a.x + a.sz * 0.5, a.y - a.sz * 0.2, 14, { c: ['#f5b400', '#ffe27a'], v0: 90, v1: 220, g: 420, r0: 3, r1: 5, ang: -Math.PI / 2, spread: 1.3 }); } }
+    });
+    ds.filter(x => x.d > 0 && !used.has(x.p.id)).forEach(u => {
+      const a = this.at(u.p.id); if (!a) return; this.joy[u.p.id] = this.t;
+      const big = u.d >= 100 || (u.old >= 20 && u.d >= u.old), cy = a.y - a.sz * 1.55;
+      this.coins(a.x, cy, a.x + a.sz * 0.5, a.y - a.sz * 0.25, clamp(Math.round(u.d / 8), 4, 22));
+      this.say(a.x, cy - a.sz * 0.35, big && u.d < 100 ? `✨ +${u.d}` : `+${u.d}`, big ? '#ffe066' : '#fff3b0', clamp(a.sz * (big ? 0.55 : 0.4), 16, big ? 54 : 38), { star: big ? 'rgba(255,170,0,.55)' : null, life: 1.9 });
+      if (big) { this.fx.push({ k: 'gem', id: u.p.id, t: this.t }); this.ring(a.x, cy, a.sz * 1.4, '#ffe066', 0.7, 6); this.sfx('jackpot'); this.shake(4, 0.3); }
+    });
+    const top = best[0];
+    if (top && sc(top) > 0 && top.id !== this.lead && sc(top) > sc(best[1] || { score: -1 })) {
+      this.lead = top.id; this.leadFx = { p: top, t: this.t }; this.sfx('magic');
+      const a = this.at(top.id); if (a) this.burst(a.x, a.y - a.sz * 1.1, 26, { kind: 'star', c: ['#ffe066', '#fff', '#ffb020'], v0: 120, v1: 280, g: 200, r0: 4, r1: 8 });
+    }
+  }
+  coins(x0, y0, x1, y1, n) { // đồng vàng bay theo cầu vồng vào đống
+    for (let i = 0; i < n; i++) { const T = rnd(0.55, 0.85), vx = (x1 - x0) / T + rnd(-30, 30), g = 900, vy = (y1 - y0 - 0.5 * g * T * T) / T;
+      this.parts.push({ x: x0 + rnd(-6, 6), y: y0, vx, vy, g, life: T, age: -i * 0.035, r: rnd(3.5, 5.5), c: i % 3 ? '#f5b400' : '#ffe27a', kind: '', drag: 0, grow: 0, spin: 0 }); }
+  }
+  step(dt) {
+    this.fx = this.fx.filter(f => this.t - f.t < ({ chest: 3.3, thief: 1.8, swap: 2.2, boom: 1.1, gem: 1.8 }[f.k] || 2));
+    const P = this.parrot; P.t -= dt;
+    if (P.t <= 0 && P.x < 0) { P.x = 0; P.y = rnd(0.08, 0.2); }
+    if (P.x >= 0) { P.x += dt / 5.5; if (P.x > 1.15) { P.x = -1; P.t = rnd(12, 22); } }
+  }
+  pile(x, y, w, h) { // đống vàng hình tháp
+    const g = this.g, cr = clamp(w * 0.15, 3, 12);
+    const rows = Math.max(1, Math.round(h / (cr * 0.85)));
+    for (let r = 0; r < rows; r++) {
+      const yy = y - r * cr * 0.85 - cr * 0.4, ww = Math.max(cr * 1.6, w * (1 - r / (rows + 0.8))), n = Math.max(1, Math.round(ww / (cr * 1.55)));
+      for (let k = 0; k < n; k++) { const xx = x - ww / 2 + ((k + 0.5) * ww) / n + (r % 2 ? cr * 0.25 : 0);
+        g.fillStyle = '#f5b400'; g.strokeStyle = '#8a5200'; g.lineWidth = 1.3; g.beginPath(); g.ellipse(xx, yy, cr, cr * 0.55, 0, 0, 7); g.fill(); g.stroke();
+        g.fillStyle = '#ffe58a'; g.beginPath(); g.ellipse(xx - cr * 0.15, yy - cr * 0.12, cr * 0.5, cr * 0.22, 0, 0, 7); g.fill(); }
+    }
+    const tw = (Math.sin(this.t * 3 + x) + 1) / 2; if (tw > 0.85) { g.fillStyle = '#fff'; this.star(x + w * 0.15, y - h * 0.7, cr * (tw - 0.8) * 5, this.t, 4, 0.3); }
+  }
+  // rương vẽ tay: (x,y) = đáy giữa, s = rộng, op = độ mở 0–1
+  chest(x, y, s, tier, op, rot = 0) {
+    const g = this.g, c = CHEST_C[tier] || CHEST_C[0], h = s * 0.46, o = Math.max(1.5, s * 0.035);
+    g.save(); g.translate(x, y); g.rotate(rot); g.lineJoin = 'round'; g.strokeStyle = '#3b2410'; g.lineWidth = o;
+    if (op > 0) { // tia sáng
+      g.save(); g.translate(0, -h); g.rotate(this.t * 0.8); g.fillStyle = `rgba(255,${tier === 2 ? 200 : tier === 1 ? 235 : 225},${tier === 1 ? 255 : 120},${0.45 * op})`;
+      for (let i = 0; i < 10; i++) { g.rotate(Math.PI / 5); g.beginPath(); g.moveTo(0, 0); g.lineTo(s * 1.1 * op, -s * 0.12); g.lineTo(s * 1.1 * op, s * 0.12); g.fill(); }
+      g.restore(); g.fillStyle = `rgba(255,236,150,${op})`; g.beginPath(); g.ellipse(0, -h, s * 0.42, s * 0.1, 0, 0, 7); g.fill();
+    }
+    g.fillStyle = c.b; this.rr(-s / 2, -h, s, h, s * 0.06); g.fill(); g.stroke();
+    if (tier === 0) { g.strokeStyle = 'rgba(80,45,15,.45)'; g.lineWidth = o * 0.6; [0.33, 0.66].forEach(f => { g.beginPath(); g.moveTo(-s / 2 + o, -h * f); g.lineTo(s / 2 - o, -h * f); g.stroke(); }); g.strokeStyle = '#3b2410'; g.lineWidth = o; }
+    g.fillStyle = c.m; [-0.33, 0.33].forEach(f => { g.fillRect(f * s - s * 0.05, -h, s * 0.1, h); g.strokeRect(f * s - s * 0.05, -h, s * 0.1, h); });
+    g.save(); g.translate(0, -h - op * h * 0.55); g.scale(1, 1 - op * 0.55); // nắp
+    g.fillStyle = c.l; g.beginPath(); g.moveTo(-s / 2, 0); g.lineTo(-s / 2, -h * 0.35); g.quadraticCurveTo(-s / 2, -h * 0.85, 0, -h * 0.85); g.quadraticCurveTo(s / 2, -h * 0.85, s / 2, -h * 0.35); g.lineTo(s / 2, 0); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = c.m; [-0.33, 0.33].forEach(f => { g.fillRect(f * s - s * 0.05, -h * 0.78, s * 0.1, h * 0.78); });
+    g.restore();
+    if (op < 0.3) { g.fillStyle = c.k; this.rr(-s * 0.09, -h * 1.08, s * 0.18, h * 0.42, s * 0.04); g.fill(); g.stroke(); g.fillStyle = '#3b2410'; g.beginPath(); g.arc(0, -h * 0.92, s * 0.025, 0, 7); g.fill(); }
+    if (tier === 2 && op === 0) { const k = (Math.sin(this.t * 5) + 1) / 2; g.fillStyle = `rgba(255,255,255,${k})`; this.star(s * 0.36, -h * 1.15, s * 0.07, this.t, 4, 0.3); }
+    g.restore();
+  }
+  draw() {
+    const g = this.g, G = this.geo(), { W, H, sz } = G;
+    if (!this.cover('home-bg', 0.97, H)) { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#5ad1f0'); gr.addColorStop(0.55, '#19b6c9'); gr.addColorStop(0.56, '#f3d58f'); gr.addColorStop(1, '#e2b86b'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+    const P = this.parrot; if (P.x >= 0) this.pic('ui-parrot', lerp(-W * 0.1, W * 1.05, P.x), H * P.y + Math.sin(this.t * 6) * H * 0.02, clamp(H * 0.13, 30, 70), { flip: true, sy: 1 + Math.sin(this.t * 14) * 0.06 });
+    const max = Math.max(50, ...this.ppl.map(p => p.score || 0)), rank = [...this.ppl].sort((a, b) => (b.score || 0) - (a.score || 0));
+    const rk = id => { const i = rank.findIndex(p => p.id === id); return i < 3 && (rank[i].score || 0) > 0 ? i : -1; };
+    const ord = this.ppl.map((p, i) => [p, this.slot(i, G)]).sort((a, b) => a[1].y - b[1].y);
+    ord.forEach(([p, s]) => {
+      const sc = p.score || 0, px = s.x + sz * 0.52, ph = sc > 0 ? sz * (0.12 + 0.62 * Math.sqrt(sc / max)) : 0;
+      g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(s.x + sz * 0.2, s.y - 2, sz * 0.62, sz * 0.09, 0, 0, 7); g.fill();
+      if (ph) this.pile(px, s.y, sz * 0.62, ph);
+      const jk = this.t - (this.joy[p.id] ?? -9), hk = this.t - (this.hurt[p.id] ?? -9), ai = ANIMALS.indexOf(p.avatar);
+      const lift = jk < 0.6 ? Math.sin((jk / 0.6) * Math.PI) * sz * 0.35 : Math.abs(Math.sin(this.t * 2.4 + s.x)) * sz * 0.02, rot = hk < 1 ? Math.sin(hk * 30) * 0.12 * (1 - hk) : 0;
+      g.globalAlpha = p.online === false ? 0.5 : 1;
+      (ai >= 0 && this.pic('an-' + ai, s.x, s.y - lift, sz, { rot })) || this.drawSprite(p.avatar || '🙂', s.x, s.y - lift - sz * 0.45, sz * 0.8);
+      g.globalAlpha = 1;
+      if (hk < 1.2) for (let k = 0; k < 3; k++) { const a = this.t * 5 + (k * Math.PI * 2) / 3; g.fillStyle = '#ffe066'; this.star(s.x + Math.cos(a) * sz * 0.3, s.y - sz * 1.02 - lift + Math.sin(a) * sz * 0.08, sz * 0.07, a, 5); }
+      const r = rk(p.id);
+      if (r === 0) this.pic('crown', s.x, s.y - sz * 0.9 - lift + Math.sin(this.t * 3) * 2, sz * 0.34, { rot: -0.15 });
+      if (ph) this.label(px, s.y - ph - clamp(sz * 0.14, 9, 16), String(sc), { size: clamp(sz * 0.17, 10, 18), bg: '#ffd54a', c: '#5b3400', border: '#a66a00' });
+      this.label(s.x, s.y + clamp(sz * 0.12, 8, 16), p.name, { size: clamp(sz * 0.19, 10, 20), maxW: sz * 1.45, border: r >= 0 ? ['#f5b400', '#a8b4c4', '#c98a4b'][r] : this.cols[p.id] });
+    });
+  }
+  over() {
+    const g = this.g, G = this.geo(), { W, H, sz } = G;
+    this.fx.forEach(f => {
+      const k = this.t - f.t;
+      if (f.k === 'chest' || f.k === 'gem') { const a = this.at(f.id); if (!a) return;
+        const cy = a.y - a.sz * 1.15, cs = clamp(a.sz * 0.75, 30, 90);
+        if (f.k === 'gem') { const u = clamp(k / 0.3, 0, 1); this.pic('mys-gem', a.x, cy - cs * 0.55 - u * cs * 0.4, cs * 0.6 * easeOut(u), { alpha: k > 1.4 ? 1 - (k - 1.4) / 0.4 : 1 }); return; }
+        const rise = easeOut(clamp(k / 0.25, 0, 1)), op = clamp((k - 0.75) / 0.25, 0, 1), fade = k > 2.8 ? 1 - (k - 2.8) / 0.5 : 1, wob = k > 0.25 && k < 0.75 ? Math.sin(k * 40) * 0.12 : 0;
+        g.globalAlpha = Math.max(0, fade); this.chest(a.x, cy + (1 - rise) * cs * 0.6, cs * rise, f.tier, op, wob); g.globalAlpha = 1;
+        if (op > 0 && !f.pop) { f.pop = 1; this.burst(a.x, cy - cs * 0.3, f.tier === 2 ? 22 : 12, { kind: 'star', c: f.tier === 2 ? ['#ffe066', '#fff', '#ff9ec7'] : f.tier === 1 ? ['#e0f2fe', '#fff', '#93c5fd'] : ['#ffe066', '#fff'], v0: 80, v1: 220, g: 160, r0: 3, r1: 6 }); }
+      } else if (f.k === 'thief') { const A = this.at(f.from), B = this.at(f.to); if (!A || !B) return;
+        const u = clamp(k / 1.2, 0, 1), x = lerp(A.x, B.x, easeInOut(u)), y = lerp(A.y, B.y, u) - Math.sin(u * Math.PI) * H * 0.18 - A.sz * 0.5, h = clamp(A.sz * 0.75, 34, 90);
+        if (u < 1) { this.pic('mys-thief', x, y, h, { flip: B.x < A.x, rot: Math.sin(this.t * 18) * 0.1 }); if (Math.random() < 0.6) this.parts.push({ x, y: y - h * 0.3, vx: rnd(-40, 40), vy: rnd(-20, 60), g: 500, life: 0.6, age: 0, r: 4, c: '#f5b400', kind: '', drag: 0, grow: 0, spin: 0 }); }
+        else if (!f.done) { f.done = 1; this.joy[f.to] = this.t; this.say(B.x, B.y - B.sz * 1.2, `🦝 +${f.n}`, '#ffe066', clamp(B.sz * 0.45, 16, 42)); }
+      } else if (f.k === 'swap') { const A = this.at(f.from), B = this.at(f.to); if (!A || !B) return;
+        const u = clamp(k / 2, 0, 1), mx = (A.x + B.x) / 2, my = Math.min(A.y, B.y) - Math.max(A.sz, B.sz) * 1.3, h = clamp(A.sz * 0.85, 36, 100);
+        g.save(); g.globalAlpha = 1 - u * u; g.setLineDash([8, 8]); g.lineDashOffset = -this.t * 60; g.strokeStyle = '#fff'; g.lineWidth = 4;
+        g.beginPath(); g.moveTo(A.x, A.y - A.sz); g.quadraticCurveTo(mx, my - h * 0.4, B.x, B.y - B.sz); g.stroke(); g.restore();
+        this.pic('mys-swap', mx, my + h * 0.5, h, { rot: u * Math.PI * 2, ay: 0.5, alpha: 1 - u * u });
+      } else if (f.k === 'boom') { const a = this.at(f.id); if (!a) return; const u = clamp(k / 0.9, 0, 1);
+        this.pic('mys-bomb', a.x, a.y - a.sz * 1.2, clamp(a.sz * 0.8, 30, 90) * (0.6 + easeOut(clamp(u * 3, 0, 1)) * 0.4), { alpha: 1 - u * u, ay: 0.5 }); }
+    });
+    // top 3 góc phải
+    const top = [...this.ppl].sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 3).filter(p => (p.score || 0) > 0);
+    if (top.length) {
+      const lh = clamp(H * 0.085, 24, 40), bw = clamp(W * 0.2, 170, 290), bx = W - bw - W * 0.015, by = H * 0.03, fs = lh * 0.48;
+      g.fillStyle = 'rgba(255,250,235,.93)'; this.rr(bx, by, bw, lh * top.length + lh * 0.3, lh * 0.4); g.fill(); g.lineWidth = 3; g.strokeStyle = '#a66a35'; g.stroke();
+      top.forEach((p, i) => { const y = by + lh * 0.15 + lh * (i + 0.5), ai = ANIMALS.indexOf(p.avatar);
+        this.pic('medal' + (i + 1), bx + lh * 0.5, y + lh * 0.42, lh * 0.85) || this.emoji(['🥇', '🥈', '🥉'][i], bx + lh * 0.5, y, lh * 0.7);
+        (ai >= 0 && this.pic('an-' + ai, bx + lh * 1.35, y + lh * 0.42, lh * 0.85)) || this.emoji(p.avatar, bx + lh * 1.35, y, lh * 0.7);
+        g.font = `${FW} ${fs}px ${FONT}`; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#2b1a10';
+        let nm = p.name; while (g.measureText(nm).width > bw - lh * 3.6 && nm.length > 2) nm = nm.slice(0, -2) + '…';
+        g.fillText(nm, bx + lh * 1.9, y); g.textAlign = 'right'; g.fillStyle = '#a05a00'; g.fillText(String(p.score), bx + bw - lh * 0.3, y); g.textBaseline = 'alphabetic'; });
+    }
+    const L = this.leadFx; if (L) { const k = this.t - L.t; if (k > 2.4) this.leadFx = null; else {
+      const a = k < 0.2 ? k / 0.2 : k > 2 ? 1 - (k - 2) / 0.4 : 1; g.globalAlpha = a;
+      this.label(W * 0.4, H * 0.12 + (1 - Math.min(1, k / 0.2)) * -30, `👑 NEW LEADER: ${L.p.name}!`, { size: clamp(H * 0.07, 18, 38), bg: '#ffd54a', c: '#5b3400', border: '#fff' }); g.globalAlpha = 1; } }
   }
 }
