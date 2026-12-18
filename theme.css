@@ -157,3 +157,10 @@ body.defmode .hplay > .sub, body.defmode .htitle { color: #fff; text-shadow: 0 2
 .pbest { margin: 8px auto; padding: 10px 14px; border-radius: 16px; background: #eef6ff; border: 3px solid #93c5fd; font-weight: 800; color: #1e3a8a; max-width: 420px; }
 .pbest.rec { background: #fef9c3; border-color: #f59e0b; color: #92400e; animation: pop .4s; }
 .pacc.hot { background: linear-gradient(#ffd75e, #ff9f1c); color: #7c2d12; animation: pop .3s; }
+
+/* 📒 sổ từ sai qua nhiều buổi */
+.retrytag.old { background: #e0f2fe; color: #075985; border-color: #38bdf8; }
+.pchip .pin { font-size: .8em; color: #b45309; font-weight: 900; }
+.missbox .again { font-size: .8em; color: #b91c1c; font-weight: 900; }
+.missbox .learned, .missbox.learned .mhead { color: #047857; font-weight: 800; margin-top: 6px; }
+.missbox.learned { border-color: #34d399; background: #ecfdf5; }

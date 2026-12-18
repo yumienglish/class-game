@@ -53,7 +53,7 @@ const medal = i => ['🥇', '🥈', '🥉'][i] || '#' + (i + 1);
 const joinUrl = pin => location.origin + location.pathname + '?pin=' + pin + (api.local ? '&demo' : '');
 const playersOf = g => Object.entries(g?.players || {})
   .filter(([, p]) => p && p.name)
-  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null, eco: p.eco || null, miss: p.miss || {}, redo: p.redo || null, team: p.team ?? null, booms: p.booms || 0, pass: p.pass || null, gd: p.gd || null, skip: p.skip ?? null, draw: p.draw || null, act: p.act || 0, claim: p.claim || null, fishc: p.fishc || null, lv: p.lv || null }))
+  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null, eco: p.eco || null, miss: p.miss || {}, hist: p.hist ?? null, fixed: p.fixed || {}, redo: p.redo || null, team: p.team ?? null, booms: p.booms || 0, pass: p.pass || null, gd: p.gd || null, skip: p.skip ?? null, draw: p.draw || null, act: p.act || 0, claim: p.claim || null, fishc: p.fishc || null, lv: p.lv || null }))
   .sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
 
 // ---------- Bộ từ vựng có tranh ----------
@@ -248,6 +248,32 @@ function missHtml(deck, game, key) {
 const classMiss = list => { const c = {}; list.forEach(p => missKeys(p).forEach(k => { c[k] = (c[k] || 0) + 1; })); return Object.entries(c).sort((a, b) => b[1] - a[1]); };
 const htmlText = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
 const missKeys = p => Object.entries(p.miss || {}).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+// 📒 Sổ từ sai qua nhiều buổi – lưu trên máy chiếu của cô (localStorage), theo bộ câu + tên em (bỏ dấu)
+const histKey = deck => 'hist:' + deck;
+const nmKey = n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]/g, '');
+const histTop = (deck, name, n = 8) => Object.entries((LS.get(histKey(deck), {}) || {})[nmKey(name)] || {}).sort((a, b) => b[1].n - a[1].n || b[1].d - a[1].d).slice(0, n).map(([k]) => k);
+const histList = p => String(p?.hist || '').split('|').filter(k => k && k !== '-');
+const learnedOf = p => histList(p).filter(k => p.fixed?.[k] && !p.miss?.[k]);
+// gộp từ sai của trận vào sổ: tính lại từ bản gốc trước trận → gọi nhiều lần vẫn đúng
+function histMerge(game, list) {
+  if (!game.deck || !game.startedAt) return;
+  const bk = 'histbase:' + game.deck + ':' + game.startedAt;
+  let base = LS.get(bk, null);
+  if (!base) {
+    base = LS.get(histKey(game.deck), {}) || {}; LS.set(bk, base);
+    const old = LS.get('histbases', []).concat(bk).slice(-12); LS.set('histbases', old); // chỉ giữ 12 bản gốc gần nhất
+    Object.keys(localStorage).filter(k => k.startsWith('classgame.histbase:') && !old.includes(k.slice(10))).forEach(k => localStorage.removeItem(k));
+  }
+  const H = JSON.parse(JSON.stringify(base)), now = Date.now();
+  list.forEach(p => {
+    const nk = nmKey(p.name); if (!nk) return;
+    const h = H[nk] = H[nk] || {};
+    learnedOf(p).forEach(k => delete h[k]);
+    Object.entries(p.miss || {}).forEach(([k, c]) => { h[k] = { n: (h[k]?.n || 0) + c, d: now }; });
+    if (!Object.keys(h).length) delete H[nk];
+  });
+  LS.set(histKey(game.deck), H);
+}
 const gapHtml = (s, fill) => esc(s).replace('___', fill ? `<u class="fill">${esc(fill)}</u>` : '<span class="gap">_____</span>');
 function gapQuestion(it, k) {
   return {
@@ -1265,9 +1291,9 @@ function hostGame(pin) {
           u[`players/${p.id}/act`] = 0; u[`players/${p.id}/claim`] = null; u[`players/${p.id}/fishc`] = null; u[`players/${p.id}/accb`] = null; u[`players/${p.id}/eco`] = null;
           u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null;
           u[`players/${p.id}/score`] = 0; u[`players/${p.id}/right`] = 0; u[`players/${p.id}/wrong`] = 0; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null;
-          u[`players/${p.id}/redo`] = review && missKeys(p).length ? missKeys(p) : null; u[`players/${p.id}/miss`] = null;
+          u[`players/${p.id}/redo`] = review && missKeys(p).length ? missKeys(p) : null; u[`players/${p.id}/miss`] = null; u[`players/${p.id}/hist`] = null; u[`players/${p.id}/fixed`] = null;
         });
-        api.update(P, u);
+        histSent.clear(); api.update(P, u);
       };
       $('#again').onclick = () => restart(false);
       $('#redo').onclick = () => restart(true);
@@ -1278,7 +1304,7 @@ function hostGame(pin) {
 
   // ----- Từ sai: cả lớp + từng em, sau khi kết thúc -----
   async function fillReview(list) {
-    const sig = JSON.stringify(list.map(p => [p.id, p.miss]));
+    const sig = JSON.stringify(list.map(p => [p.id, p.miss, p.fixed, p.hist]));
     if (sig === reviewSig || !$('#review')) return;
     reviewSig = sig;
     const d = game.deck ? await loadDeck(game.deck).catch(() => null) : null;
@@ -1290,7 +1316,8 @@ function hostGame(pin) {
       <h2>📝 Words to review</h2>
       <div class="lbl">Whole class · most missed first</div>
       <ol class="misslist">${top.map(([k, n]) => `<li>${missHtml(d, game, k)}${n > 1 ? ` <span class="mcount">×${n}</span>` : ''}</li>`).join('')}</ol>
-      <div class="missgrid">${list.map(p => { const ks = missKeys(p); return `<div class="missbox"><div class="mhead">${p.avatar} ${esc(p.name)} <small>${ks.length}</small></div>${ks.length ? `<ul>${ks.map(k => `<li>${missHtml(d, game, k)}</li>`).join('')}</ul>` : '<div class="sub">🎉 No mistakes</div>'}</div>`; }).join('')}</div>
+      <div class="missgrid">${list.map(p => { const ks = missKeys(p), old = new Set(histList(p)), lr = learnedOf(p); return `<div class="missbox"><div class="mhead">${p.avatar} ${esc(p.name)} <small>${ks.length}</small></div>${ks.length ? `<ul>${ks.map(k => `<li>${missHtml(d, game, k)}${old.has(k) ? ' <span class="again">📌 again</span>' : ''}</li>`).join('')}</ul>` : '<div class="sub">🎉 No mistakes</div>'}${lr.length ? `<div class="learned">✅ Learned: ${lr.map(k => htmlText(missHtml(d, game, k)).split(' – ')[0].split(' → ').pop()).map(esc).join(', ')}</div>` : ''}</div>`; }).join('')}</div>
+      <div class="lbl">📒 Saved on this computer: next game with this deck, each student gets their missed words back.</div>
       <button id="copyMiss" class="ghost small">📋 Copy the list</button>`;
     $('#copyMiss').onclick = () => {
       const txt = ['Words to review – ' + game.title, ...top.map(([k], i) => `${i + 1}. ${htmlText(missHtml(d, game, k))}`), '',
@@ -1299,12 +1326,18 @@ function hostGame(pin) {
     };
   }
 
+  const histSent = new Set();
   function update() {
     const list = playersOf(game);
-    if (view === 'ended') { $('#awards')?._scene?.update(list); return fillReview(list); }
+    if (view === 'ended') { $('#awards')?._scene?.update(list); histMerge(game, list); return fillReview(list); }
+    if (game.deck) { // mỗi em vào phòng: gửi các từ em từng sai ở bộ câu này (để quay lại trong trận)
+      const u = {};
+      list.forEach(p => { if (p.hist == null && !histSent.has(p.id + game.startedAt)) { histSent.add(p.id + game.startedAt); u[`players/${p.id}/hist`] = histTop(game.deck, p.name).join('|') || '-'; } });
+      if (Object.keys(u).length) api.update(P, u).catch(() => {});
+    }
     if (view === 'lobby') {
       const lvOn = DECKS[game.deck]?.levels;
-      const chip = p => `<div class="pchip ${p.online ? '' : 'off'} ${seenChips.has(p.id) ? '' : 'new'}" ${modeOf() === 'tug' ? `data-sw="${esc(p.id)}" title="Click = change team"` : ''}><span>${p.avatar}</span>${esc(p.name)}${lvOn ? `<button data-lv="${esc(p.id)}" class="lvb ${p.lv === 4 ? 'on' : ''}" title="Grade 4 questions">🐣 G4</button>` : ''}<button data-kick="${esc(p.id)}" title="Remove">×</button></div>`;
+      const chip = p => `<div class="pchip ${p.online ? '' : 'off'} ${seenChips.has(p.id) ? '' : 'new'}" ${modeOf() === 'tug' ? `data-sw="${esc(p.id)}" title="Click = change team"` : ''}><span>${p.avatar}</span>${esc(p.name)}${histList(p).length ? ` <small class="pin" title="Words missed in earlier games">📌${histList(p).length}</small>` : ''}${lvOn ? `<button data-lv="${esc(p.id)}" class="lvb ${p.lv === 4 ? 'on' : ''}" title="Grade 4 questions">🐣 G4</button>` : ''}<button data-kick="${esc(p.id)}" title="Remove">×</button></div>`;
       if (modeOf() === 'tug' && list.length) {
         const { t } = teamPlan(list), fix = {};
         list.forEach(p => { if (p.team !== t[p.id]) fix[`players/${p.id}/team`] = t[p.id]; });
@@ -1430,7 +1463,7 @@ function playerGame(pin) {
   unsubs.push(api.presence(`${MY}/online`));
   let game = null, view = null, seenEv = null, order = [], qi = 0, phase = null, deck = null, preloaded = null;
   // 🎯 cô 18/12 (nhóm tiểu học): sai chờ lâu hơn, câu sai quay lại sau 3 câu (câu điền từ thì tự xếp chữ), % đúng + kỷ lục của chính mình
-  let retry = [], qn = 0, curItem = null, curRetry = false, wrongRun = 0, combo = 0, gainMult = 1, accDone = false;
+  let retry = [], qn = 0, curItem = null, curRetry = false, curOld = false, oldDone = new Set(), wrongRun = 0, combo = 0, gainMult = 1, accDone = false;
   // combo: đúng liền 3 câu = x2, 6 câu = x3 (sai về x1); hết giờ đúng ≥80% = +20% điểm (không áp cho đua – điểm là số bước)
   const multOf = () => careful() && modeOf() !== 'treasure' ? (combo >= 6 ? 3 : combo >= 3 ? 2 : 1) : 1;
   const careful = () => MODE_GROUPS[0][2].includes(modeOf());
@@ -1520,6 +1553,7 @@ function playerGame(pin) {
           ${game.review ? `<div class="modebadge rv">📝 Review round: ${toArr(game.players?.[me]?.redo).length >= 3 ? 'YOUR missed words' : 'the class’s missed words'}</div>` : ''}
           <div class="dots"><span></span><span></span><span></span></div>
           <div id="myteam"></div>
+          <div id="myold"></div>
           <div id="lobby" class="lobby"></div>
           <button id="quit" class="ghost small">Leave</button>
         </div>`;
@@ -1584,13 +1618,14 @@ function playerGame(pin) {
   }
   let myMissSig = null;
   async function fillMyMiss() {
-    const ks = missKeys(myInfo()), sig = ks.join('|');
+    const mi = myInfo(), ks = missKeys(mi), lr = learnedOf(mi), sig = ks.join('|') + '#' + lr.join('|');
     if (sig === myMissSig || !$('#mymiss')) return;
     myMissSig = sig;
     const d = game.deck ? await loadDeck(game.deck).catch(() => null) : null;
     const box = $('#mymiss'); if (!box) return;
     box.innerHTML = ks.length ? `<div class="missbox mine"><div class="mhead">📝 Write these down (${ks.length}):</div><ul>${ks.map(k => `<li>${missHtml(d, game, k)}</li>`).join('')}</ul></div>`
       : '<div class="msg good">🎉 No mistakes!</div>';
+    if (lr.length) box.innerHTML += `<div class="missbox learned"><div class="mhead">✅ You remembered ${lr.length} old word${lr.length > 1 ? 's' : ''}!</div><ul>${lr.map(k => `<li>${missHtml(d, game, k)}</li>`).join('')}</ul></div>`;
   }
 
   function update() {
@@ -1600,6 +1635,7 @@ function playerGame(pin) {
       const tug = modeOf() === 'tug', tm = TEAMS[myInfo().team];
       $('#lobby').innerHTML = list.map(p => `<div class="pchip ${p.id === me ? 'me' : ''} ${seenChips.has(p.id) ? '' : 'new'}"><span>${tug && TEAMS[p.team] ? TEAMS[p.team].e : ''}${p.avatar}</span>${esc(p.name)}${p.lv === 4 ? ' 🐣' : ''}</div>`).join('');
       if ($('#myteam')) $('#myteam').innerHTML = tug && tm ? `<div class="modebadge" style="background:${tm.c};color:#fff;box-shadow:none">🪢 You are in ${tm.e} ${tm.name}</div>` : tug ? '<div class="modebadge">🪢 Tug of war</div>' : '';
+      if ($('#myold')) { const n = histList(myInfo()).length; $('#myold').innerHTML = n ? `<div class="modebadge rv">📌 ${n} word${n > 1 ? 's' : ''} you missed last time will come back. Try to remember!</div>` : ''; }
       if (seenChips.size && list.some(p => !seenChips.has(p.id))) sfx('pop');
       list.forEach(p => seenChips.add(p.id));
     } else if (view === 'playing' || view === 'timeup') {
@@ -1645,10 +1681,12 @@ function playerGame(pin) {
     }
     qn++;
     const ri = careful() ? retry.findIndex(r => r.due <= qn) : -1;
-    const item = ri >= 0 ? retry.splice(ri, 1)[0].item : pool[order[qi++]];
-    curItem = item; curRetry = ri >= 0;
+    let old = null;
+    if (ri < 0 && qn % 3 === 2) for (const k of histList(myInfo())) { if (oldDone.has(k)) continue; oldDone.add(k); old = pool.find(e => e.key === k); if (old) break; } // 📌 từ buổi trước, cứ ~3 câu 1 từ
+    const item = ri >= 0 ? retry.splice(ri, 1)[0].item : old || pool[order[qi++]];
+    curItem = item; curRetry = ri >= 0; curOld = !!old;
     let Q = game.deck ? makeDeckQ(deck, item, game.types?.length ? game.types : ['pic'], game.cats || []) : textQuestion(item.item);
-    if (curRetry) Q = recallQ(Q, item);
+    if (curRetry || curOld) Q = recallQ(Q, item, curOld);
     Q.key = item.key;
     phase = 'q';
     if (Q.spell) return spellQuestion(stage, Q);
@@ -1669,8 +1707,8 @@ function playerGame(pin) {
   }
 
   // câu hỏi lại: phải TỰ nhớ (xếp chữ) khi được, không chỉ nhận diện
-  function recallQ(Q, item) {
-    const tag = '<div class="retrytag">🔁 You missed this one – try again!</div>';
+  function recallQ(Q, item, old) {
+    const tag = old ? '<div class="retrytag old">📌 You missed this last time – do you remember?</div>' : '<div class="retrytag">🔁 You missed this one – try again!</div>';
     const it = item.item;
     if (item.k === 'mc' && it.t === 'gap' && /^[a-z][a-z' -]{1,15}$/i.test(it.a[0])) return { spell: it.a[0], answer: Q.answer, prompt: `${tag}<div class="qsub">✍️ Spell the missing word:</div><div class="qtext">${gapHtml(it.s)}</div>` };
     if (item.k === 'w' && deck && canSpell(it)) { const S = deckQuestion(deck, it, 'spell', []); return { ...S, prompt: tag + S.prompt }; }
@@ -1710,6 +1748,7 @@ function playerGame(pin) {
 
   function afterAnswer(stage, ok, Q) {
     bumpStat(ok ? 'right' : 'wrong', ok ? null : Q.key);
+    if (ok && Q.key && histList(myInfo()).includes(Q.key)) api.update(MY, { [`fixed/${Q.key}`]: 1 }).catch(() => {}); // từ cũ đã nhớ lại
     if (careful()) { const m0 = multOf(); combo = ok ? combo + 1 : 0; const m1 = multOf(); if (ok && m1 > m0) setTimeout(() => toast(`🔥 ${combo} right in a row! Points ×${m1}`, 1400), 400); if (!ok && m0 > 1) toast('💔 Combo lost – back to ×1', 1300); gainMult = ok && !['shop', 'defend'].includes(modeOf()) ? m1 : 1; }
     if (careful()) { if (ok) wrongRun = 0; else { wrongRun++; if (curItem) retry.push({ item: curItem, due: qn + 3 }); } }
     sfx(ok ? 'correct' : 'wrong');
