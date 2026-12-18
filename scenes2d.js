@@ -1,5 +1,5 @@
 // 🐙 Boss / 💣 Bom / 🪢 Kéo co – cảnh 2D vẽ bằng canvas cho màn chiếu của cô (cùng kiểu race2d.js)
-import { DEF, waveNo, waveAt, waveMonsters, towerDmg, stillNeed } from './eco.js?v=1';
+import { DEF, waveNo, waveAt, bossWave, wallX, towerX, WaveSim } from './eco.js?v=2';
 const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 const FONT = '"Lilita One","Baloo 2",system-ui,sans-serif', FW = 400;
 const PAL = ['#ff4d6d', '#14b8a6', '#ff9f1c', '#5b6cff', '#c04cfd', '#2fbf4a', '#ff6b35', '#1e90ff', '#e84393', '#00a6a6', '#f4c20d', '#8e5cff'];
@@ -1341,84 +1341,113 @@ export class ShopStreet extends Scene {
   }
 }
 
-// =================== 🛡️ THỦ THÀNH (cô 18/12): nhà + hàng rào + tháp, cứ 2 phút 1 đợt quái từ bên phải ===================
-// art: bg-defend, df-house, df-wood/stone/iron, df-archer/cannon/magic, df-rubble, mo-slime/goblin/bat/ogre, df-arrow/ball/bolt, df-poof
-const BT = 7; // giây diễn 1 trận
+// =================== 🛡️ THỦ THÀNH v2 (cô 18/12): phát lại trận WaveSim – tháp bắn tên / đạn / phép bay tới quái, quái có máu, nhà có máu ===================
+// art: bg-defend, df-house / df-house2 (hư), df-wood/stone/iron, df-archer/cannon/magic, df-rubble, mo-slime/goblin/bat/ogre/boss, df-arrow/ball/bolt, df-poof
+const SHOT_ROT = { archer: Math.PI, magic: 0 }; // mũi tên vẽ hướng trái, tia phép hướng phải
 export class DefendField extends Scene {
-  init() { this.ppl = []; this.cols = {}; this.k = null; this.bt = null; this.snap = {}; this.res = {};
-    preloadArt(['bg-defend', 'df-house', 'df-rubble', 'df-poof', ...Object.values(DEF.WALLS).map(x => x.img), ...Object.values(DEF.TOWERS).flatMap(x => [x.img, x.shot]), ...Object.values(DEF.MON).map(x => x.img)]); }
-  update(list, startedAt) {
+  init() { this.ppl = []; this.cols = {}; this.sims = {}; this.k = null; this.geo = {}; this.tmp = [];
+    preloadArt(['bg-defend', 'df-house', 'df-house2', 'df-rubble', 'df-poof', ...Object.values(DEF.WALLS).map(x => x.img), ...Object.values(DEF.TOWERS).flatMap(x => [x.img, x.shot]), ...Object.values(DEF.MON).map(x => x.img)]); }
+  update(list, startedAt, dur) {
     const solo = this.opt.solo;
-    this.ppl = solo ? list.filter(p => p.id === solo) : byJoin(list); this.cols = colorsOf(list); this.startedAt = startedAt;
-    this.ppl.forEach(p => { const r = p.eco?.res; if (r && this.bt && r.k === this.bt.k && !this.res[p.id]) this.res[p.id] = r; });
+    this.ppl = solo ? list.filter(p => p.id === solo) : byJoin(list); this.cols = colorsOf(list); this.startedAt = startedAt; this.dur = dur || 900;
   }
   step() {
     if (!this.startedAt) return;
     const now = this.now(), k = waveNo(this.startedAt, now);
-    if (this.k === null) { this.k = k; if (k > 0 && now - waveAt(this.startedAt, k) < BT * 1000) this.begin(k, (now - waveAt(this.startedAt, k)) / 1000); return; }
-    if (k > this.k) { this.k = k; this.begin(k, 0); }
-    if (this.bt && this.t - this.bt.t0 > BT) this.bt = null;
+    if (this.k === null) this.k = k;
+    if (k > this.k) { this.k = k; const boss = k >= bossWave(this.dur);
+      this.say(this.w / 2, this.h * 0.32, boss ? '👑 BOSS WAVE!' : `👾 WAVE ${k}!`, boss ? '#c084fc' : '#ff5d5d', clamp(this.h * 0.12, 24, 70), { life: 2 }); this.sfx('robbed'); this.shake(boss ? 10 : 6, 0.5); }
+    this.ppl.forEach(p => {
+      const r = p.eco?.res; if (!r || !r.pre) return;
+      const el = (now - waveAt(this.startedAt, r.k)) / 1000;
+      if (el < 0 || el > r.dur + 3) return;
+      let S = this.sims[p.id];
+      if (!S || S.k !== r.k) { S = this.sims[p.id] = new WaveSim(r.pre, r.k, r.boss); S.evi = 0; S.r = r; }
+      let n = 0; while (!S.done && S.t + 0.05 <= el && n++ < 2000) S.step();
+      for (; S.evi < S.ev.length; S.evi++) { const e = S.ev[S.evi]; if (el - e.t < 0.8) this.fx(p, e); }
+    });
+    this.tmp = this.tmp.filter(f => this.t - f.t < f.life);
   }
-  begin(k, off) {
-    this.bt = { k, t0: this.t - off, mons: waveMonsters(k) }; this.res = {}; this.snap = {};
-    this.ppl.forEach(p => { this.snap[p.id] = JSON.parse(JSON.stringify(p.eco || {})); const r = p.eco?.res; if (r && r.k === k) this.res[p.id] = r; });
-    if (off < 0.5) { this.say(this.w / 2, this.h * 0.3, `👾 WAVE ${k}!`, '#ff5d5d', clamp(this.h * 0.12, 26, 70), { life: 1.8 }); this.sfx('robbed'); this.shake(6, 0.4); }
+  active(p) { const S = this.sims[p.id], r = p.eco?.res; if (!S || !r || S.k !== r.k) return null; const el = (this.now() - waveAt(this.startedAt, r.k)) / 1000; return el >= 0 && el <= r.dur + 3 ? S : null; }
+  fx(p, e) {
+    const G = this.geo[p.id]; if (!G) return;
+    const X = x => G.x + x * G.w, gy = G.y + G.gy, u = G.u;
+    if (e.kind === 'kill') { const M = DEF.MON[e.m], y = M.fly ? gy - u * 0.3 : gy - u * M.sz * 0.5;
+      this.tmp.push({ img: 'df-poof', x: X(e.x), y: y + u * M.sz * 0.5, h: u * M.sz * 1.1, t: this.t, life: 0.45 });
+      this.say(X(e.x), y - u * 0.1, `+${e.g} 🪙`, '#ffd23f', clamp(u * (M.boss ? 0.16 : 0.08), 12, M.boss ? 50 : 26), { life: 1 });
+      if (M.boss) { this.fireworks(['#ffd60a', '#c084fc', '#4cc9f0'], 6); this.sfx('jackpot'); } else if (!this.opt.solo || Math.random() < 0.6) this.sfx('coin'); }
+    else if (e.kind === 'hit') { const T = DEF.TOWERS[e.k], c = e.k === 'magic' ? ['#e9d5ff', '#c084fc'] : e.k === 'cannon' ? ['#ffb703', '#fb5607', '#555'] : ['#fff', '#ffe08a'];
+      this.burst(X(e.x), gy - u * 0.1, e.k === 'cannon' ? 16 : 6, { c, v0: 40, v1: e.k === 'cannon' ? 200 : 110, g: 200, r0: 1.5, r1: e.k === 'cannon' ? 4.5 : 3, l0: 0.25, l1: 0.5 });
+      if (e.k === 'cannon') { this.ring(X(e.x), gy - u * 0.08, u * T.splash * 2.2 * (G.w / u), '#ffb703', 0.35, 5); this.sfx('hit'); } }
+    else if (e.kind === 'leak') { this.say(G.x + G.w * 0.12, gy - u * 0.25, `−${e.d} ❤️`, '#ff4d4d', clamp(u * 0.09, 13, 30), { life: 1 }); this.burst(G.x + G.w * 0.15, gy - u * 0.2, 12, { c: ['#ff4d4d', '#ffd166'], v0: 60, v1: 160 }); this.shake(4, 0.25); this.sfx('robbed'); }
+    else if (e.kind === 'wallbreak') { this.tmp.push({ img: 'df-rubble', x: X(e.x), y: gy + u * 0.02, h: u * 0.12, t: this.t, life: 2.5 }); this.burst(X(e.x), gy - u * 0.1, 18, { c: ['#8b5a2b', '#bbb', '#6b4423'], v0: 60, v1: 220, g: 400 }); this.sfx('boom'); }
+    else if (e.kind === 'boss') { this.say(G.x + G.w / 2, G.y + G.h * 0.3, '👑 BOSS!', '#c084fc', clamp(u * 0.16, 18, 56), { life: 1.6 }); this.shake(8, 0.5); }
   }
   draw() {
     const g = this.g, W = this.w, H = this.h, solo = !!this.opt.solo, n = this.ppl.length, L = cells(solo ? 1 : n, W, H);
     if (!n) { g.fillStyle = '#9be37a'; g.fillRect(0, 0, W, H); this.label(W / 2, H / 2, 'Waiting for players…', { size: 24 }); return; }
-    this.ppl.forEach((p, i) => { const c = L(solo ? 0 : i); g.save(); g.beginPath(); g.rect(c.x, c.y, c.w, c.h); g.clip(); g.translate(c.x, c.y); this.cell(p, c.w, c.h, solo); g.restore();
+    let anyFight = false;
+    this.ppl.forEach((p, i) => { const c = L(solo ? 0 : i); g.save(); g.beginPath(); g.rect(c.x, c.y, c.w, c.h); g.clip(); g.translate(c.x, c.y); if (this.cell(p, c, solo)) anyFight = true; g.restore();
       if (!solo && n > 1) { g.strokeStyle = 'rgba(60,35,15,.55)'; g.lineWidth = 3; g.strokeRect(c.x + 1.5, c.y + 1.5, c.w - 3, c.h - 3); } });
-    // đồng hồ đợt sau
-    if (this.startedAt && !this.bt) {
-      const nx = waveAt(this.startedAt, (this.k ?? 0) + 1), s = Math.max(0, Math.ceil((nx - this.now()) / 1000));
-      this.label(W / 2, solo ? 16 : 22, `👾 Wave ${(this.k ?? 0) + 1} in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, { size: solo ? 14 : clamp(H * 0.045, 16, 26), bg: s <= 10 ? '#ffd6d6' : 'rgba(255,255,255,.94)', c: s <= 10 ? '#b91c1c' : '#2b1a10' });
+    this.tmp.forEach(f => { const k = (this.t - f.t) / f.life; this.pic(f.img, f.x, f.y, f.h * (f.img === 'df-poof' ? 0.8 + k * 0.5 : 1), { alpha: f.img === 'df-poof' ? 1 - k : Math.min(1, (1 - k) * 3) }); });
+    if (this.startedAt && !anyFight) {
+      const k = waveNo(this.startedAt, this.now()), boss = k + 1 >= bossWave(this.dur), nx = waveAt(this.startedAt, k + 1), s = Math.max(0, Math.ceil((nx - this.now()) / 1000));
+      this.label(W / 2, solo ? 16 : 22, `${boss ? '👑 BOSS WAVE' : '👾 Wave ' + (k + 1)} in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, { size: solo ? 14 : clamp(H * 0.045, 16, 26), bg: s <= 10 ? '#ffd6d6' : 'rgba(255,255,255,.94)', c: s <= 10 ? '#b91c1c' : '#2b1a10' });
     }
   }
-  cell(p, w, h, solo) {
-    const g = this.g, bt = this.bt, tt = bt ? this.t - bt.t0 : -1, live = p.eco || {}, snap = bt && tt < 4.3 ? (this.snap[p.id] || live) : live;
+  cell(p, c, solo) {
+    const g = this.g, w = c.w, h = c.h, S = this.active(p), live = p.eco || {};
     const ih = coverIn(this, 'bg-defend', w, h, 1);
     if (!ih) { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#9fdcff'); gr.addColorStop(0.5, '#c9f1ff'); gr.addColorStop(0.51, '#8bd26a'); gr.addColorStop(1, '#5fb246'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
-    const gy = ih ? h - ih * 0.2 : h * 0.88, u = Math.min(h, w * 0.6), hx = w * 0.12;
-    const walls = (Array.isArray(snap.walls) ? snap.walls : Object.values(snap.walls || {})), towers = (Array.isArray(snap.towers) ? snap.towers : Object.values(snap.towers || {}));
-    // nhà
-    const hit = bt && this.res[p.id]?.house && tt > 4.4 && tt < 5.4;
-    this.pic('df-house', hx, gy, u * 0.5, { sx: hit ? 1 + Math.sin(this.t * 60) * 0.03 : 1 }) || this.drawSprite('🏠', hx, gy - u * 0.22, u * 0.4);
-    // tháp (sau hàng rào)
-    const tX = j => w * 0.28 + j * w * 0.075;
-    towers.forEach((t, j) => { const T = DEF.TOWERS[t]; if (T) this.pic(T.img, tX(j), gy - h * 0.03, u * 0.42) || this.drawSprite(T.e, tX(j), gy - u * 0.2, u * 0.3); });
-    // hàng rào: walls[0] ở ngoài cùng (bên phải)
-    const nW = walls.length, wX = j => w * 0.5 + (nW - 1 - j) * w * 0.065;
-    walls.forEach((wl, j) => { const Wd = DEF.WALLS[wl.k]; if (!Wd) return; const cr = wl.hp < Wd.hp;
-      this.pic(Wd.img, wX(j), gy + h * 0.01, u * (wl.k === 'iron' ? 0.3 : wl.k === 'stone' ? 0.26 : 0.22), { filter: cr ? 'brightness(.8) sepia(.3)' : 'none' }) || this.drawSprite(Wd.e, wX(j), gy - u * 0.1, u * 0.2);
-      if (cr) this.label(wX(j), gy - u * 0.32, `❤️${wl.hp}`, { size: clamp(u * 0.06, 9, 14) }); });
-    if (bt) { const sw = this.snap[p.id]?.walls, s0 = Array.isArray(sw) ? sw : Object.values(sw || {}), n0 = s0.length;
-      this.battle(p, w, h, gy, u, tt, towers, n0 ? w * 0.5 + (n0 - 1) * w * 0.065 + w * 0.04 : w * 0.2, tX, hx); }
-    // tên + tim
-    const e = live, hearts = e.hearts ?? DEF.HEARTS;
-    this.label(w * 0.5, h - Math.min(14, h * 0.05), `${solo ? '' : p.avatar + ' ' + p.name + ' · '}${'❤️'.repeat(Math.max(0, hearts))}${'🖤'.repeat(Math.max(0, DEF.HEARTS - hearts))} · 🪙 ${e.cash ?? 0}`, { size: clamp(u * 0.07, 11, 18), maxW: w * 0.95, border: this.cols[p.id] });
-  }
-  battle(p, w, h, gy, u, tt, towers, front, tX, hx) {
-    const g = this.g, mons = this.bt.mons, S = mons.reduce((s, m) => s + DEF.MON[m].hp, 0), D = towerDmg({ towers }), r = this.res[p.id];
-    const kills = towers.length ? Math.min(mons.length, Math.round(mons.length * Math.min(1, D / Math.max(1, S)))) : 0;
-    mons.forEach((m, j) => {
-      const M = DEF.MON[m], delay = j * 0.22, sz = u * (m === 'ogre' ? 0.34 : m === 'bat' ? 0.17 : 0.2), stopX = front + (j % 4) * w * 0.035 + w * 0.02;
-      const lose = r && !r.safe && tt > 4.4, end = r && r.safe && tt > 4.6;
-      let x = Math.max(stopX, w * 1.06 - (tt - delay) * w * 0.25); if (lose) x = lerp(stopX, hx + u * 0.18, clamp((tt - 4.4) / 0.8, 0, 1)); const y = m === 'bat' ? gy - u * 0.3 + Math.sin(this.t * 6 + j) * 6 : gy;
-      const dieAt = j < kills ? 0.9 + (j / Math.max(1, kills)) * 2.6 : 99;
-      if (tt < delay) return;
-      if (tt >= dieAt) { const k = tt - dieAt; if (k < 0.45) this.pic('df-poof', x, y, sz * 1.1, { alpha: 1 - k / 0.45 }); return; }
-      // phát bắn từ tháp tới quái
-      if (tt > dieAt - 0.4 && towers.length) { const T = DEF.TOWERS[towers[j % towers.length]], k = (tt - (dieAt - 0.4)) / 0.4, sx = tX(j % towers.length), sy = gy - u * 0.38;
-        this.pic(T.shot, lerp(sx, x, k), lerp(sy, y - sz * 0.5, k) - Math.sin(k * Math.PI) * u * 0.15, u * 0.08, { ay: 0.5 }) || this.drawSprite('•', lerp(sx, x, k), lerp(sy, y, k), 10); }
-      const atk = x <= stopX + 1 && !lose, hop = atk ? Math.abs(Math.sin(this.t * 10 + j)) * sz * 0.15 : Math.abs(Math.sin(this.t * 8 + j)) * sz * 0.06;
-      if (tt > 5.6 && lose) return; // quái phá xong thì chạy mất
-      if (end) { const k = tt - 4.6 - (j % 5) * 0.08; if (k < 0.45) this.pic('df-poof', x, y, sz * 1.1, { alpha: 1 - Math.max(0, k) / 0.45 }); return; } // rào chặn được → quái tan
-      this.pic(M.img, x, y - hop, sz) || this.drawSprite(M.e, x, y - sz / 2 - hop, sz * 0.8);
-    });
-    if (tt > 4.4 && r) {
-      if (!r._fx) { r._fx = 1; if (r.safe) { this.sfx('jackpot'); } else { this.sfx('boom'); this.shake(8, 0.5); } }
-      this.label(w * 0.5, h * 0.3, r.safe ? `🛡️ SAFE! +${r.bonus} 🪙` : '💥 Ouch! −1 ❤️', { size: clamp(u * 0.11, 14, 34), bg: r.safe ? '#c8f7c5' : '#ffd0d0', c: r.safe ? '#166534' : '#991b1b' });
+    const gy = ih ? h - ih * 0.2 : h * 0.88, u = Math.min(h, w * 0.6), X = x => x * w, hx = w * 0.12;
+    this.geo[p.id] = { x: c.x, y: c.y, w, h, gy, u };
+    const arr = v => Array.isArray(v) ? v : Object.values(v || {});
+    const walls = S ? S.walls : arr(live.walls).map((wl, i) => ({ ...wl, max: DEF.WALLS[wl.k]?.hp || wl.hp, x: wallX(i) }));
+    const towers = S ? S.towers : arr(live.towers).map((t, i) => ({ k: t, x: towerX(i) }));
+    const house = S ? S.house : live.house ?? DEF.HOUSE;
+    // nhà + thanh máu
+    const hh = u * 0.44, shake = S && S.ev.some(e => e.kind === 'leak' && S.t - e.t < 0.3) ? Math.sin(this.t * 70) * 3 : 0;
+    this.pic(house <= DEF.HOUSE / 2 ? 'df-house2' : 'df-house', hx + shake, gy, hh) || this.pic('df-house', hx, gy, hh) || this.drawSprite('🏠', hx, gy - hh * 0.45, hh * 0.8);
+    this.bar(hx, Math.max(gy - hh - u * 0.05, Math.max(6, u * 0.04) * 2.6), u * 0.36, Math.max(6, u * 0.04), house / DEF.HOUSE, `🏠 ${Math.round(house)}`);
+    // tháp
+    towers.forEach(t => { const T = DEF.TOWERS[t.k]; if (!T) return; const rec = S && t.cd > T.cd - 0.15 ? 1 - (T.cd - t.cd) / 0.15 * 0.06 : 1;
+      this.pic(T.img, X(t.x), gy - h * 0.03, u * 0.42, { sy: rec }) || this.drawSprite(T.e, X(t.x), gy - u * 0.2, u * 0.3); });
+    // hàng rào
+    walls.forEach(wl => { const Wd = DEF.WALLS[wl.k]; if (!Wd) return; const cr = wl.hp < (wl.max || Wd.hp);
+      this.pic(Wd.img, X(wl.x), gy + h * 0.01, u * (wl.k === 'iron' ? 0.3 : wl.k === 'stone' ? 0.26 : 0.22), { filter: cr ? `brightness(${0.75 + 0.25 * wl.hp / (wl.max || Wd.hp)}) sepia(.3)` : 'none' }) || this.drawSprite(Wd.e, X(wl.x), gy - u * 0.1, u * 0.2);
+      if (cr) this.bar(X(wl.x), gy - u * 0.33, u * 0.12, Math.max(4, u * 0.025), wl.hp / (wl.max || Wd.hp)); });
+    if (S) {
+      // quái
+      S.mons.forEach(m => {
+        if (m.st === 'leak' || (m.st === 'dead')) return;
+        const M = DEF.MON[m.m], sz = u * M.sz, x = X(m.x), lane = (m.lane - 2) * u * 0.018;
+        const y = M.fly ? gy - u * 0.32 + Math.sin(this.t * 6 + m.id) * u * 0.03 : gy + lane;
+        const hop = m.st === 'atk' ? Math.abs(Math.sin(this.t * 10 + m.id)) * sz * 0.14 : Math.abs(Math.sin(this.t * 8 + m.id)) * sz * 0.05;
+        const hurt = S.ev.some(e => e.kind === 'hit' && S.t - e.t < 0.12 && Math.abs(e.x - m.x) < 0.08);
+        this.pic(M.img, x, y - hop, sz, { tint: '#ffffff', tintA: hurt ? 0.6 : 0 }) || this.drawSprite(M.e, x, y - sz / 2 - hop, sz * 0.8);
+        if (m.hp < m.max) this.bar(x, y - sz - u * 0.03, Math.max(u * 0.09, sz * 0.6), Math.max(3, u * (M.boss ? 0.035 : 0.02)), m.hp / m.max);
+      });
+      // đạn bay
+      S.shots.forEach(s => {
+        const T = DEF.TOWERS[s.k], k = clamp((S.t - s.t0) / (s.land - s.t0), 0, 1), tgt = S.mons.find(m => m.id === s.to), M = tgt ? DEF.MON[tgt.m] : null;
+        const x0 = X(s.from), y0 = gy - u * 0.4, x1 = X(s.x), y1 = M?.fly ? gy - u * 0.32 : gy - u * (M ? M.sz * 0.45 : 0.1);
+        const arc = s.k === 'cannon' ? u * 0.3 : s.k === 'archer' ? u * 0.1 : 0, x = lerp(x0, x1, k), y = lerp(y0, y1, k) - Math.sin(k * Math.PI) * arc;
+        const dx = x1 - x0, dy = (y1 - y0) - Math.cos(k * Math.PI) * Math.PI * arc, ang = Math.atan2(dy, dx);
+        if (s.k === 'magic') { this.g.globalAlpha = 0.5; this.burst(x, y, 1, { c: '#d8b4fe', v0: 5, v1: 20, g: 0, l0: 0.2, l1: 0.35, r0: 2, r1: 4 }); this.g.globalAlpha = 1; }
+        this.pic(T.shot, x, y, u * (s.k === 'cannon' ? 0.07 : s.k === 'magic' ? 0.06 : 0.05), { ay: 0.5, rot: s.k === 'cannon' ? 0 : ang + SHOT_ROT[s.k] }) || this.drawSprite(s.k === 'cannon' ? '⚫' : '➶', x, y, u * 0.06);
+      });
+      // kết quả cuối trận
+      if (S.done && S.r) { const r = S.r;
+        this.label(w * 0.5, h * 0.3, r.fell ? '💥 The house fell!' : r.dmg ? `😬 ${r.kills}/${r.n} beaten · 🏠 −${r.dmg}` : `🛡️ SAFE! ${r.kills}/${r.n} beaten`, { size: clamp(u * 0.09, 13, 30), bg: r.dmg ? '#ffd0d0' : '#c8f7c5', c: r.dmg ? '#991b1b' : '#166534' }); }
+      else this.label(w * 0.5, solo ? 14 : Math.min(18, h * 0.07), `⚔️ ${S.r?.boss ? 'BOSS WAVE' : 'Wave ' + S.k} · 👾 ${S.mons.filter(m => m.st === 'walk' || m.st === 'atk').length + S.spawn.length - S.si} left`, { size: clamp(u * 0.06, 11, 18), bg: '#fff3c4' });
     }
+    this.label(w * 0.5, h - Math.min(14, h * 0.05), `${solo ? '' : p.avatar + ' ' + p.name + ' · '}🪙 ${live.cash ?? 0}${live.kills ? ' · 👾 ' + live.kills : ''}`, { size: clamp(u * 0.07, 11, 18), maxW: w * 0.95, border: this.cols[p.id] });
+    return !!S;
+  }
+  bar(x, y, w, h, k, txt) {
+    const g = this.g; k = clamp(k, 0, 1); y = Math.max(y, h / 2 + 4 + (txt ? h * 1.6 : 0));
+    g.fillStyle = 'rgba(0,0,0,.55)'; this.rr(x - w / 2 - 2, y - h / 2 - 2, w + 4, h + 4, h); g.fill();
+    g.fillStyle = k > 0.6 ? '#22c55e' : k > 0.3 ? '#f59e0b' : '#ef4444'; this.rr(x - w / 2, y - h / 2, Math.max(h, w * k), h, h / 2); g.fill();
+    if (txt) { g.font = `${FW} ${Math.max(10, h * 1.5)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText(txt, x, y - h); g.fillStyle = '#fff'; g.fillText(txt, x, y - h); g.textBaseline = 'alphabetic'; }
   }
 }
