@@ -1,7 +1,8 @@
 import { connect } from './backend.js?v=2';
-import { sfx, music, musicSpeed, controls } from './sound.js?v=5';
+import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, flavourOf, artUrl } from './scenes2d.js?v=14';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, flavourOf, artUrl } from './scenes2d.js?v=15';
+import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml } from './juice.js?v=1';
 import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul } from './eco.js?v=6';
 
 const $app = document.getElementById('app');
@@ -10,6 +11,11 @@ const AVATARS = ['🐱', '🐶', '🐼', '🦊', '🐸', '🐵', '🐧', '🐰',
 const COLORS = ['#ff7a93', '#2fb59c', '#f5a031', '#7b8cff'];
 const SHAPES = ['▲', '◆', '●', '■'];
 const RACE_COLORS = ['#e0364f', '#0b8f78', '#c96400', '#4352d1'];
+// ✨ juice (cô 18/12 gói A + D1): mở màn, chuyển cảnh, phản hồi, 30 giây cuối, HUD, danh hiệu – xem juice.js
+juiceInit({ sfx, sfxAt, artUrl, now: () => (api ? api.now() : Date.now()) });
+// hình con thú của avatar (an-0..an-15 theo thứ tự AVATARS), không có thì emoji
+const avImg = (av, cls = '') => { const i = AVATARS.indexOf(av); return i >= 0 ? `<img class="${cls}" src="${artUrl('an-' + i)}" alt="" draggable="false">` : `<span class="${cls}">${av}</span>`; };
+const introTitle = md => (MODES[md] || '').replace(/^\S+\s/, ''), introGoal = md => (MODE_SHORT[md] || '').split(' · ')[0];
 
 const store = s => ({
   get(k, d) { try { const v = s.getItem('classgame.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -1151,7 +1157,8 @@ function hostGame(pin) {
   };
 
   every(250, () => {
-    if (!game || game.status !== 'playing') return;
+    if (!game || game.status !== 'playing') { final30(0, false); return; }
+    if (game.startedAt && api.now() < game.startedAt) { const t = $('#htimer'); if (t) t.textContent = '⏱️ ' + fmtTime(game.duration * 1000); return; } // đang 3-2-1: chưa chạy gì
     svTick();
     if (modeOf() === 'bomb') {
       bombTick();
@@ -1174,6 +1181,7 @@ function hostGame(pin) {
     const left = game.endsAt - api.now();
     const t = $('#htimer'); if (t) { t.textContent = '⏱️ ' + fmtTime(left); t.classList.toggle('hurry', left < 30000); }
     musicSpeed(left < 30000 ? 1.15 : 1);
+    final30(left, modeOf() !== 'board', game.startedAt);
     const sec = Math.ceil(left / 1000);
     if (sec !== lastSec) { if (sec > 0 && sec <= 10 && lastSec !== null) sfx('tick'); lastSec = sec; }
     if (left <= 0 && !ending) { ending = true; endNow(); }
@@ -1182,8 +1190,9 @@ function hostGame(pin) {
   function build(from) {
     setTheme(null);
     if (view === 'lobby') {
-      ending = false;
+      ending = false; closeIntro();
       music('lobby');
+      if (from) wipe();
       $app.innerHTML = `
         <div class="card center">
           <div class="htitle">${esc(game.title)}</div>
@@ -1193,6 +1202,7 @@ function hostGame(pin) {
           <div class="modebadge">${MODES[modeOf()]}</div> <a class="howto" href="guide.html#${{ defend: 7, shop: 12 }[modeOf()] || 1}" target="_blank" title="Rules + how to play (slides)">❓ How to play</a>
           ${game.review ? `<div class="modebadge rv">🔁 Review round: missed words only (${toArr(game.reviewAll).length})</div>` : ''}
           <div class="sub">${game.deck ? `📚 ${game.qcount} questions · ${game.types.map(t => QTYPES[t]?.split(' ')[0] || '').join(' ')}` : `${game.qcount || game.questions?.length || 0} questions`} · ${Math.round(game.duration / 60)} min</div>
+          <div id="isle" class="isle"></div>
           <div id="lobby" class="lobby"></div>
           <button id="start" class="big">▶️ Start!</button>
           <button id="cancel" class="ghost">Cancel game</button>
@@ -1203,8 +1213,9 @@ function hostGame(pin) {
         if (!ps.length) return toast('No players yet');
         if (NEED2.includes(md) && ps.length < 2) return toast(`${MODES[md]} needs at least 2 players`);
         if (game.deck && !deckH) return toast('Loading questions… try again');
-        const u = { status: 'playing', endsAt: api.now() + game.duration * 1000, startedAt: api.now(), round: null, boss: null, bomb: null, result: null, tugWin: null, lava: null, duel: null, king: null, fish: null, land: null };
-        ps.forEach(p => { u[`players/${p.id}/act`] = 0; u[`players/${p.id}/claim`] = null; u[`players/${p.id}/fishc`] = null; u[`players/${p.id}/accb`] = null; u[`players/${p.id}/eco`] = null; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null; });
+        const t0 = api.now() + INTRO_MS; // ✨ mở màn: thẻ chế độ + 3-2-1-GO, game thật bắt đầu lúc t0
+        const u = { status: 'playing', endsAt: t0 + game.duration * 1000, startedAt: t0, round: null, boss: null, bomb: null, result: null, tugWin: null, lava: null, duel: null, king: null, fish: null, land: null };
+        ps.forEach(p => { u[`players/${p.id}/act`] = 0; u[`players/${p.id}/claim`] = null; u[`players/${p.id}/fishc`] = null; u[`players/${p.id}/accb`] = null; u[`players/${p.id}/bc`] = null; u[`players/${p.id}/eco`] = null; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null; });
         lavaH = null; drUsed = new Set(); kingSeen = null; landSeen = null;
         if (md === 'boss') {
           const tot = ps.length * (game.duration / 60) * BOSS_RATE;
@@ -1234,10 +1245,10 @@ function hostGame(pin) {
     } else if (view === 'playing') {
       lastEv = null; lastSec = null; evReady = false;
       music(['boss', 'bomb', 'tug', 'lava', 'draw', 'duel', 'king', 'fish', 'land'].includes(modeOf()) ? modeOf() : 'game');
-      if (from === 'lobby') sfx('start');
       svShown = ''; drShown = ''; drPad = null;
       const md = modeOf();
       setTheme(md);
+      if (!intro({ mode: md, title: introTitle(md), goal: introGoal(md), startAt: game.startedAt })) { if (from === 'lobby') sfx('start'); if (from) wipe(); }
       $app.innerHTML = `
         <div class="hplay ${md === 'treasure' ? '' : 'wide'}">
           <div class="htop"><div class="htitle">${MODES[md].split(' ')[0]} ${esc(game.title)}</div><div class="hpin">PIN ${fmtPin(pin)}</div><div id="htimer" class="htimer"></div></div>
@@ -1264,13 +1275,16 @@ function hostGame(pin) {
       $('#stop').onclick = () => { if (confirm('End the game now?')) { ending = true; endNow(); } };
     } else if (view === 'ended') {
       const list = playersOf(game);
-      music(null); musicSpeed(1);
-      if (from) sfx('win');
+      music(null); musicSpeed(1); closeIntro(); final30(0, false);
+      if (from) wipe();
+      const titles = titleAwards(list, p => learnedOf(p).length), late = from ? 'jlate' : '';
       $app.innerHTML = `
         <div class="card center">
           <h1>🏆 Results</h1>
           ${resultBanner(game, null)}
           <div id="awards" class="scene awscene"></div>
+          <div class="${late}">
+          ${titles.length ? `<h2 class="memeh">🌟 Special titles</h2>${titlesHtml(titles, esc)}` : ''}
           <h2 class="memeh">🏅 Awards</h2>
           ${memesHtml(game, list)}
           <table class="res"><tr><th>#</th><th>Name</th><th>${SCORE_LBL[modeOf()] || 'Points'}</th><th>✅ Right</th><th>❌ Wrong</th><th>Score</th></tr>
@@ -1282,8 +1296,9 @@ function hostGame(pin) {
           <button id="redo" class="big" hidden>📝 Play again: ONLY missed words</button>
           <button id="again" class="big ghost2">🔁 Play again: all words</button>
           <button id="newroom" class="ghost">🆕 New game</button>
+          </div>
         </div>`;
-      sceneOf($('#awards'), AwardShow, { reserve: 360, minH: 300, maxH: 470 })?.update(list);
+      sceneOf($('#awards'), AwardShow, { reserve: 360, minH: 300, maxH: 470, reveal: !!from })?.update(list);
       let nextMode = modeOf();
       $('#nextMode').onclick = e => {
         const b = e.target.closest('[data-mode]'); if (!b) return;
@@ -1296,7 +1311,7 @@ function hostGame(pin) {
         ps.forEach(p => {
           u[`players/${p.id}/act`] = 0; u[`players/${p.id}/claim`] = null; u[`players/${p.id}/fishc`] = null; u[`players/${p.id}/accb`] = null; u[`players/${p.id}/eco`] = null;
           u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null;
-          u[`players/${p.id}/score`] = 0; u[`players/${p.id}/right`] = 0; u[`players/${p.id}/wrong`] = 0; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null;
+          u[`players/${p.id}/score`] = 0; u[`players/${p.id}/bc`] = null; u[`players/${p.id}/right`] = 0; u[`players/${p.id}/wrong`] = 0; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null;
           u[`players/${p.id}/redo`] = review && missKeys(p).length ? missKeys(p) : null; u[`players/${p.id}/miss`] = null; u[`players/${p.id}/hist`] = null; u[`players/${p.id}/fixed`] = null;
         });
         histSent.clear(); api.update(P, u);
@@ -1351,7 +1366,8 @@ function hostGame(pin) {
         if (Object.keys(fix).length && !teamBusy) { teamBusy = true; api.update(P, fix).finally(() => { teamBusy = false; }); }
         $('#lobby').innerHTML = `<div class="tlobby">${TEAMS.map((tm, k) => `<div class="tcol" style="--tc:${tm.c}"><div class="thead" style="background:${tm.c}">${tm.e} ${tm.name}</div>${list.filter(p => t[p.id] === k).map(chip).join('')}</div>`).join('')}</div>
           <div class="hint">Click a name to change team · <button data-mix class="ghost small">🔀 Mix teams</button></div>${lvHint}`;
-      } else $('#lobby').innerHTML = list.length ? list.map(chip).join('') + lvHint : '<div class="sub">Waiting for players… 👀</div>';
+      } else $('#lobby').innerHTML = list.length ? list.map(chip).join('') + lvHint : '';
+      sceneOf($('#isle'), LobbyIsland, { reserve: 560, minH: 230, maxH: 380 })?.update(list);
       if (list.some(p => !seenChips.has(p.id))) sfx('pop');
       list.forEach(p => seenChips.add(p.id));
     } else if (view === 'playing') {
@@ -1470,7 +1486,7 @@ function playerGame(pin) {
   unsubs.push(api.presence(`${MY}/online`));
   let game = null, view = null, seenEv = null, order = [], qi = 0, phase = null, deck = null, preloaded = null;
   // 🎯 cô 18/12 (nhóm tiểu học): sai chờ lâu hơn, câu sai quay lại sau 3 câu (câu điền từ thì tự xếp chữ), % đúng + kỷ lục của chính mình
-  let autoScrolled = false, retry = [], qn = 0, curItem = null, curRetry = false, curOld = false, oldDone = new Set(), wrongRun = 0, combo = 0, gainMult = 1, accDone = false;
+  let autoScrolled = false, retry = [], qn = 0, curItem = null, curRetry = false, curOld = false, oldDone = new Set(), wrongRun = 0, combo = 0, gainMult = 1, accDone = false, run = 0;
   // combo: đúng liền 3 câu = x2, 6 câu = x3 (sai về x1); hết giờ đúng ≥80% = +20% điểm (không áp cho đua – điểm là số bước)
   const multOf = () => careful() && modeOf() !== 'treasure' ? (combo >= 6 ? 3 : combo >= 3 ? 2 : 1) : 1;
   const careful = () => MODE_GROUPS[0][2].includes(modeOf());
@@ -1507,14 +1523,16 @@ function playerGame(pin) {
     if (!game) return;
     const st = status();
     if (st !== view) { const from = view; view = st; build(from); update(); }
-    const t = $('#ptimer');
+    const t = $('#ptimer'), pre = game.startedAt && api.now() < game.startedAt; // pre = đang 3-2-1
     if (t && ['survival', 'duel'].includes(modeOf()) && game.round) {
       const l = game.round.state === 'q' ? game.round.endsAt - api.now() : 0;
-      t.textContent = game.round.state === 'q' ? '⚡ ' + Math.max(0, Math.ceil(l / 1000)) + 's' : '⚡'; t.classList.toggle('hurry', l > 0 && l < 4000);
+      ring(t, game.round.state === 'q' ? Math.max(0, Math.ceil(l / 1000)) + 's' : '⚡', l / SV_TIME); t.classList.toggle('hurry', l > 0 && l < 4000);
     } else if (t && modeOf() === 'draw' && game.round) {
       const l = game.round.state === 'draw' ? game.round.endsAt - api.now() : 0;
-      t.textContent = '🎨 ' + (l > 0 ? Math.ceil(l / 1000) + 's' : '⭐'); t.classList.toggle('hurry', l > 0 && l < 10000);
-    } else if (t && game.endsAt) { const left = game.endsAt - api.now(); t.textContent = '⏱️ ' + fmtTime(left); t.classList.toggle('hurry', left < 30000); }
+      ring(t, l > 0 ? Math.ceil(l / 1000) + 's' : '🎨', l / DRAW_TIME); t.classList.toggle('hurry', l > 0 && l < 10000);
+    } else if (t && game.endsAt) { const D = game.duration * 1000, left = Math.min(D, game.endsAt - api.now()); ring(t, fmtTime(left), left / D); t.classList.toggle('hurry', left < 30000); }
+    if (game.endsAt) final30(game.endsAt - api.now(), view === 'playing' && !pre, game.startedAt);
+    if (pre) return;
     if (view === 'playing' && modeOf() === 'fish') stripRender(playersOf(game));
     if (view === 'playing' && isEco() && eco) ecoTick();
     if (view === 'playing' && modeOf() === 'draw') {
@@ -1552,12 +1570,15 @@ function playerGame(pin) {
     setTheme(null);
     controls(false);
     if (view === 'lobby') {
-      phase = null; order = []; qi = 0;
+      phase = null; order = []; qi = 0; closeIntro(); final30(0, false);
+      if (from) wipe();
       $app.innerHTML = `
         <div class="card center">
-          <div class="bigav">${m.avatar}</div>
+          <div class="bigav jav" id="myav">${avImg(m.avatar)}</div>
           <h2>Hi ${esc(m.name)}! 👋</h2>
           <div class="sub">You are in game <b>${fmtPin(pin)}</b>. Wait for your teacher…</div>
+          <div class="emos" id="emos">${[['wave', '👋', 'Wave'], ['jump', '⭐', 'Jump'], ['dance', '💃', 'Dance'], ['love', '❤️', 'Love']].map(([k, e, t]) => `<button data-emo="${k}">${e}<span>${t}</span></button>`).join('')}</div>
+          <div class="hint">Tap: your animal does it on the big screen!</div>
           ${game.review ? `<div class="modebadge rv">📝 Review round: ${toArr(game.players?.[me]?.redo).length >= 3 ? 'YOUR missed words' : 'the class’s missed words'}</div>` : ''}
           <div class="dots"><span></span><span></span><span></span></div>
           <div id="myteam"></div>
@@ -1566,13 +1587,20 @@ function playerGame(pin) {
           <button id="quit" class="ghost small">Leave</button>
         </div>`;
       $('#quit').onclick = async () => { await api.remove(MY); };
+      let emoT = 0; // D1: động tác ở sảnh chờ (tối đa ~1 lần / giây)
+      $('#emos').onclick = e => {
+        const b = e.target.closest('[data-emo]'); if (!b || Date.now() - emoT < 900) return;
+        emoT = Date.now(); const k = b.dataset.emo, av = $('#myav');
+        api.update(MY, { emo: { k, t: api.now() } }).catch(() => {});
+        av.className = 'bigav jav'; void av.offsetWidth; av.classList.add('e-' + k); sfx('pop');
+      };
     } else if (view === 'playing') {
-      if (from === 'lobby') sfx('start');
-      retry = []; qn = 0; wrongRun = 0; combo = 0; gainMult = 1; accDone = false; svKey = ''; streak = 0; stripKey = ''; bossLvlSeen = null; drKey = ''; dState = null; vPad = null;
+      if (!intro({ mode: modeOf(), title: introTitle(modeOf()), goal: introGoal(modeOf()), startAt: game.startedAt })) { if (from === 'lobby') sfx('start'); if (from) wipe(); }
+      retry = []; qn = 0; wrongRun = 0; combo = 0; run = 0; gainMult = 1; accDone = false; svKey = ''; streak = 0; stripKey = ''; bossLvlSeen = null; drKey = ''; dState = null; vPad = null;
       const race = modeOf() === 'race';
       setTheme(modeOf());
       $app.innerHTML = `
-        <div class="pbar"><span class="pme">${m.avatar} ${esc(m.name)}</span><span id="prank" class="prank"></span>${careful() ? '<span id="pacc" class="pacc"></span>' : ''}<span id="pscore" class="pscore"></span><span id="ptimer" class="ptimer"></span></div>
+        <div class="pbar"><span class="pme">${avImg(m.avatar)}<span class="nm">${esc(m.name)}</span></span><span id="prank" class="prank"></span>${careful() ? '<span id="pacc" class="pacc"></span>' : ''}<span id="pscore" class="pscore"></span><span id="ptimer" class="ptimer"></span></div>
         ${race ? '<div id="ptrack" class="ptrack"></div>' : ''}
         ${STRIP.includes(modeOf()) ? '<div id="pstrip" class="pstrip"></div>' : ''}
         ${isEco() ? '<div id="ecotop" class="ecotop"></div><div id="ecotabs" class="ecotabs"></div><div id="ecopane" class="ecopane" style="display:none"></div>' : ''}
@@ -1582,8 +1610,8 @@ function playerGame(pin) {
       if (isEco()) ecoStart();
       if (!['survival', 'draw', 'duel'].includes(modeOf())) nextQuestion();
     } else if (view === 'timeup') {
-      setTheme(null);
-      if (from === 'playing') sfx('timeup');
+      setTheme(null); final30(0, false);
+      if (from === 'playing') { sfx('timeup'); wipe(); }
       $app.innerHTML = `
         <div class="card center">
           <div class="bigav">⏰</div><h2>Time’s up!</h2>
@@ -1591,13 +1619,24 @@ function playerGame(pin) {
           <div id="board" class="board"></div>
         </div>`;
     } else if (view === 'ended') {
-      const list = playersOf(game), rank = list.findIndex(p => p.id === me);
+      closeIntro(); final30(0, false);
+      // A5: vừa chơi xong → chờ màn chiếu lật hạng 3-2-1 (~5 s) rồi mới cho xem hạng của mình
+      if (from) {
+        $app.innerHTML = '<div class="card center jwait"><div class="drum">🥁</div><h2>Look at the big screen!</h2><div class="sub">Who is number 1…?</div></div>';
+        setTimeout(() => { if (view === 'ended' && $('.jwait')) { endedView(from); update(); } }, 5400);
+      } else endedView(from);
+    }
+  }
+  function endedView(from) {
+    {
+      const list = playersOf(game), rank = list.findIndex(p => p.id === me), m = myInfo();
       if (from) sfx(rank < 3 ? 'win' : 'coins');
       $app.innerHTML = `
         <div class="card center">
           ${resultBanner(game, me)}
           <h2>You are #${rank + 1} of ${list.length}</h2>
           ${rank >= 0 ? memeCard(list[rank], rank, memeAwards(game, list).get(me), true) : ''}
+          ${titlesHtml(titleAwards(list, p => learnedOf(p).length), esc, me).replace('jtitles', 'jtitles mine')}
           <div class="sub">${SCORE_LBL[modeOf()] || '💰 Points'}: <b>${m.score}</b> · ✅ ${m.right} right · ❌ ${m.wrong} wrong</div>
           ${careful() && game.players?.[me]?.accb ? `<div class="pbest rec">🎯 Careful player bonus: <b>+${game.players[me].accb}</b> (80%+ right)</div>` : ''}
           ${careful() ? bestHtml(m, from) : ''}
@@ -1651,7 +1690,7 @@ function playerGame(pin) {
       const i = list.findIndex(p => p.id === me);
       if ($('#prank')) $('#prank').textContent = medal(i);
       const me0 = list[i], tot0 = me0 ? me0.right + me0.wrong : 0;
-      if ($('#pacc')) { $('#pacc').textContent = (tot0 ? `🎯 ${Math.round((me0.right * 100) / tot0)}%` : '🎯') + (multOf() > 1 ? ` 🔥×${multOf()}` : ''); $('#pacc').classList.toggle('hot', multOf() > 1); }
+      if ($('#pacc')) { const h = accHtml(tot0 ? Math.round((me0.right * 100) / tot0) : null, combo, true); if ($('#pacc')._h !== h) { $('#pacc')._h = h; $('#pacc').innerHTML = h; } $('#pacc').classList.toggle('hot', multOf() > 1); }
       if (view === 'timeup' && careful() && !accDone && me0 && tot0 >= 5 && me0.right / tot0 >= 0.8 && !['race', 'animal'].includes(modeOf())) { accDone = true; accBonus(); }
       if (view === 'playing' && ['survival', 'duel'].includes(modeOf())) svRender();
       if (view === 'playing' && modeOf() === 'draw') drawRender(list);
@@ -1662,7 +1701,7 @@ function playerGame(pin) {
         const sc = list[i]?.score || 0;
         const t = isEco() && eco ? `🪙 ${eco.cash}` : modeOf() === 'race' ? `🚢 ${sc}/${GOAL}` : modeOf() === 'animal' ? `🏁 ${sc}/${GOAL}` : modeOf() === 'cream' ? `🍦 ${sc}` : modeOf() === 'survival' ? heartsHtml(list[i]?.hearts ?? HEARTS)
           : ({ boss: '⚔️ ', tug: '💪 ', bomb: '🪙 ', lava: '🧱 ', draw: '🎨 ', duel: '⚔️ ', king: '👑 ', fish: '🐟 ', land: '🚩 ' }[modeOf()] || '💰 ') + sc + (modeOf() === 'fish' ? ' lb' : '');
-        if (ps.textContent !== t) { ps.textContent = t; ps.classList.remove('bump'); void ps.offsetWidth; ps.classList.add('bump'); }
+        if (modeOf() === 'survival') { if (ps.textContent !== t) { ps.textContent = t; ps.dataset.jt = t; } } else countText(ps, t);
       }
     }
   }
@@ -1759,11 +1798,13 @@ function playerGame(pin) {
 
   function afterAnswer(stage, ok, Q) {
     bumpStat(ok ? 'right' : 'wrong', ok ? null : Q.key);
+    run = ok ? run + 1 : 0; // A3/A5: chuỗi đúng liền (mọi chế độ) → tiếng cao dần + danh hiệu 🔥 Longest streak
+    if (run >= 3 && run > (myInfo().bc || 0)) api.update(MY, { bc: run }).catch(() => {});
+    feedback(ok, { run, from: ok ? stage.querySelector('.ans.right, #slots') : null, to: $('#pscore') });
     if (ok && Q.key && histList(myInfo()).includes(Q.key)) api.update(MY, { [`fixed/${Q.key}`]: 1 }).catch(() => {}); // từ cũ đã nhớ lại
     if (careful()) { const m0 = multOf(); combo = ok ? combo + 1 : 0; const m1 = multOf(); if (ok && m1 > m0) setTimeout(() => toast(`🔥 ${combo} right in a row! Points ×${m1}`, 1400), 400); if (!ok && m0 > 1) toast('💔 Combo lost – back to ×1', 1300); gainMult = ok && !['shop', 'defend'].includes(modeOf()) ? m1 : 1; }
     if (careful()) { if (ok) wrongRun = 0; else wrongRun++; }
     if (retryOn() && !ok && curItem && !retry.some(r => r.item.key === curItem.key)) retry.push({ item: curItem, due: qn + 3 });
-    sfx(ok ? 'correct' : 'wrong');
     const md = modeOf(), race = md === 'race', fast = STRIP.includes(md);
     if (!ok) setTimeout(() => { const a = $('#after'); if (a && a.getBoundingClientRect().bottom > innerHeight) { a.scrollIntoView({ behavior: 'smooth', block: 'end' }); autoScrolled = true; } }, 250); // điện thoại nhỏ: cho thấy đáp án + thanh chờ
     if (ok) {

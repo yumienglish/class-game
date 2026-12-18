@@ -89,6 +89,11 @@ const FX = {
   boom: t => { noise(t, 1.4, { type: 'lowpass', f: 2200, to: 60, vol: 1, q: 0.4 }); tone(110, t, 0.9, { type: 'sine', vol: 0.9, slide: 28 }); noise(t, 0.18, { f: 3500, vol: 0.5, q: 0.6 }); noise(t + 0.25, 0.9, { type: 'highpass', f: 4000, vol: 0.06 }); },
   hit: t => { noise(t, 0.12, { f: 1600, to: 300, vol: 0.55, q: 1.2 }); tone(240, t, 0.14, { type: 'square', vol: 0.14, slide: 80 }); tone(N(88), t + 0.06, 0.1, { type: 'triangle', vol: 0.1 }); },
   timeup: t => { seq(t, [84, 79, 76, 72], 0.12, { type: 'square', vol: 0.17, len: 0.18 }); tone(N(60), t + 0.5, 0.7, { type: 'triangle', vol: 0.3 }); },
+  // 🥁 trống dồn ~2.2 s trước khi lật hạng (juice A5), nhanh + to dần, kết bằng 1 tiếng chũm chọe
+  drum: t => {
+    let x = 0; for (let i = 0; i < 40; i++) { const k = i / 40; noise(t + x, 0.07, { f: 900 + k * 500, vol: 0.08 + k * 0.32, q: 0.8 }); tone(90 + k * 30, t + x, 0.06, { type: 'sine', vol: 0.12 + k * 0.2 }); x += 0.085 - k * 0.045; }
+    noise(t + x + 0.02, 1.1, { type: 'highpass', f: 5000, vol: 0.32 }); tone(70, t + x + 0.02, 0.5, { type: 'sine', vol: 0.6, slide: 40 });
+  },
   win: t => {
     for (let i = 0; i < 22; i++) noise(t + i * 0.055, 0.05, { f: 1200, vol: 0.05 + i * 0.012, q: 0.7 });
     const s = t + 1.3;
@@ -97,6 +102,12 @@ const FX = {
     noise(s + 0.95, 0.8, { type: 'highpass', f: 5000, vol: 0.12 });
   },
 };
+// phát 1 tiếng ở cao độ khác (rate 2 = cao 1 quãng 8) – combo đúng liền: tiếng 'correct' cao dần (juice A3)
+export function sfxAt(name, rate = 1) {
+  if (muted || !ensure() || ctx.state !== 'running') return;
+  if (!bufs[name]) return sfx(name);
+  try { playBuf(bufs[name], ctx.currentTime + 0.01, sfxBus, 0.95).s.playbackRate.value = rate; } catch {}
+}
 export function sfx(name) {
   if (muted || !(FX[name] || COMBO[name] || SFX_FILES.includes(name)) || !ensure() || ctx.state !== 'running') return;
   try { if (!playFile(name, ctx.currentTime + 0.01)) FX[name](ctx.currentTime + 0.01); } catch {}
