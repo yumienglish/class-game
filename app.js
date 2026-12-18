@@ -1,9 +1,9 @@
 import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, flavourOf, artUrl } from './scenes2d.js?v=15';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, flavourOf, artUrl } from './scenes2d.js?v=16';
 import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml } from './juice.js?v=1';
-import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul } from './eco.js?v=6';
+import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, STARTER } from './eco.js?v=7';
 
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1871,7 +1871,7 @@ function playerGame(pin) {
   // ----- 🍨 Tiệm kem / 🛡️ Thủ thành (cô 18/12): đúng = nguyên liệu / xu; chơi ở tab Serve / Shop / Build -----
   function ecoStart() {
     eco = ecoNorm(modeOf(), game.players?.[me]?.eco, api.now());
-    if (modeOf() === 'defend' && eco.lw == null) eco.lw = waveNo(game.startedAt, api.now());
+    if (modeOf() === 'defend' && eco.lw == null) { eco.lw = waveNo(game.startedAt, api.now()); if (!eco.towers.length) eco.towers = STARTER.map(t => ({ ...t })); }
     ecoTab = 'q'; ecoSel = null; ecoSpot = null; ecoSig = ''; ecoWarn = 0;
     // 🛡️ bấm 1 ô trên bản đồ → mở tab Build cho đúng ô đó
     $('#ecotop').onclick = e => { if (modeOf() !== 'defend') return; const sp = $('#ecotop')._scene?.pick(e.clientX, e.clientY); if (!sp) return;
@@ -1930,7 +1930,7 @@ function playerGame(pin) {
     }).join('')}</div><div class="stockln">🪙 <b>${eco.cash}</b> coins to spend · 😋 ${eco.srv} customers served</div>`;
   }
   function buildHtml() {
-    const now = api.now(), k = waveNo(game.startedAt, now), K = bossWave(game.duration), nx = k + 1, boss = nx >= K, hm = hpMul({ towers: eco.towers, walls: eco.walls }, nx), wi = waveInfo(nx, boss, hm);
+    const now = api.now(), k = waveNo(game.startedAt, now), K = bossWave(game.duration), nx = k + 1, boss = nx >= K, hm = hpMul({ towers: eco.towers, walls: eco.walls }, nx, eco.res?.fell), wi = waveInfo(nx, boss, hm);
     const stars = l => '★'.repeat(l || 1) + '☆'.repeat(LV.max - (l || 1));
     const fight = eco.res && eco.res.k === k && now < waveAt(game.startedAt, k) + (eco.res.dur + 2) * 1000;
     const MI = { slime: '🟢', bat: '🦇', goblin: '👺', mole: '🐀', ogre: '👹', boss: '🐉' };
@@ -2027,7 +2027,7 @@ function playerGame(pin) {
       if (nx - now < 10000 && ecoWarn !== k + 1) { ecoWarn = k + 1; toast(k + 1 >= bossWave(game.duration) ? '👑 The BOSS comes in 10 seconds! Build now! 🔨' : `👾 Wave ${k + 1} in 10 seconds! Build now! 🔨`, 2500); sfx('robbed'); }
       // đúng giờ: chụp hàng rào / tháp / nhà → mô phỏng cả trận (cảnh trên điện thoại + màn chiếu phát lại y hệt)
       while (eco.lw < k && now >= waveAt(game.startedAt, eco.lw + 1)) {
-        const kk = ++eco.lw, boss = kk >= bossWave(game.duration), pre0 = { walls: eco.walls.map(w => ({ ...w })), towers: eco.towers.map(t => ({ ...t })), house: eco.house, spells: { ...(eco.spells || {}) } }, pre = { ...pre0, hm: hpMul(pre0, kk) };
+        const kk = ++eco.lw, boss = kk >= bossWave(game.duration), pre0 = { walls: eco.walls.map(w => ({ ...w })), towers: eco.towers.map(t => ({ ...t })), house: eco.house, spells: { ...(eco.spells || {}) } }, pre = { ...pre0, hm: hpMul(pre0, kk, eco.res?.fell) };
         eco.spells = {};
         const r = new WaveSim(pre, kk, boss).run().result(), fell = r.house <= 0;
         eco.walls = r.walls; eco.house = fell ? DEF.REBUILD : r.house; eco.kills += r.kills;

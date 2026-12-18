@@ -1,5 +1,5 @@
 // 🐙 Boss / 💣 Bom / 🪢 Kéo co – cảnh 2D vẽ bằng canvas cho màn chiếu của cô (cùng kiểu race2d.js)
-import { DEF, MAP, PATH, DIG_PT, pathAt, towerList, wallList, tStat, waveNo, waveAt, bossWave, WaveSim, underground } from './eco.js?v=6';
+import { DEF, MAP, PATH, DIG_PT, pathAt, towerList, wallList, tStat, waveNo, waveAt, bossWave, WaveSim, underground } from './eco.js?v=7';
 const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 const FONT = '"Lilita One","Baloo 2",system-ui,sans-serif', FW = 400;
 const PAL = ['#ff4d6d', '#14b8a6', '#ff9f1c', '#5b6cff', '#c04cfd', '#2fbf4a', '#ff6b35', '#1e90ff', '#e84393', '#00a6a6', '#f4c20d', '#8e5cff'];
@@ -1413,7 +1413,7 @@ export class DefendField extends Scene {
       if (e.k === 'cannon') { this.ring(x, y + u * 0.03, u * T.splash, '#ffb703', 0.35, 5); this.sfx('hit'); } }
     else if (e.kind === 'leak') { const [x, y] = this.scr(G, HOUSE_PT[0], HOUSE_PT[1] - 0.12); this.say(x, y, `−${e.d} ❤️`, '#ff4d4d', clamp(u * 0.08, 13, 30), { life: 1 }); this.burst(x, y, 12, { c: ['#ff4d4d', '#ffd166'], v0: 60, v1: 160 }); this.shake(4, 0.25); this.sfx('robbed'); }
     else if (e.kind === 'wallbreak') { const [x, y] = this.scr(G, e.px, e.py); this.tmp.push({ img: 'df-rubble', x, y: y + u * 0.03, h: u * 0.08, t: this.t, life: 2.5 }); this.burst(x, y - u * 0.03, 18, { c: ['#8b5a2b', '#bbb', '#6b4423'], v0: 50, v1: 180, g: 400 }); this.sfx('boom'); }
-    else if (e.kind === 'freeze') { this.say(G.x + G.w / 2, G.y + G.h * 0.4, '❄️ FREEZE!', '#bfefff', clamp(u * 0.12, 16, 48), { life: 1.4 }); this.flashC = '190,235,255'; this.flash = Math.max(this.flash, 0.5); this.sfx('magic'); }
+    else if (e.kind === 'freeze') { this.say(G.x + G.w / 2, G.y + G.h * 0.4, '❄️ FREEZE!', '#bfefff', clamp(u * 0.12, 16, 48), { life: 1.4 }); if (this.opt.solo || this.ppl.length < 2) { this.flashC = '190,235,255'; this.flash = Math.max(this.flash, 0.5); } this.sfx('magic'); }
     else if (e.kind === 'boom') { const [x, y] = this.scr(G, e.px, e.py); this.ring(x, y, u * 0.2, '#ff7b00', 0.5, 10); this.ring(x, y, u * 0.14, '#ffd60a', 0.4, 6);
       this.burst(x, y, 40, { c: ['#ff7b00', '#ffd60a', '#ff3d00', '#5a3a2a'], v0: 60, v1: 260, g: 260, r0: 2, r1: 6 }); this.burst(x, y, 12, { c: '#888', kind: 'smoke', v0: 20, v1: 60, g: -20, r0: 6, r1: 12, grow: 2, l0: 0.8, l1: 1.4 });
       this.say(x, y - u * 0.12, '☄️ BOOM!', '#ffb703', clamp(u * 0.1, 14, 40), { life: 1.1 }); this.shake(9, 0.45); this.sfx('boom'); }

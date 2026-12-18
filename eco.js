@@ -122,7 +122,9 @@ export const repairCost = n => Math.round(25 * 1.55 ** (n || 0) / 5) * 5;   // 2
 // sức thủ = giá trị tháp (kể cả nâng cấp) + rào (theo máu còn lại); quái mạnh lên khi sức thủ vượt mức chuẩn của đợt
 export const defPower = pre => towerList(pre?.towers).reduce((s, t) => s + towerWorth(t), 0) + wallList(pre?.walls).reduce((s, w) => s + DEF.WALLS[w.k].c * Math.min(1, w.hp / DEF.WALLS[w.k].hp), 0);
 export const REF = k => 90 + 150 * (k - 1);
-export const hpMul = (pre, k) => Math.round(clamp(1.8 * (defPower(pre) / REF(k)) ** 0.95, 0.7, 14) * 100) / 100;   // cân bằng bal3 (em nhanh ~650 🪙/đợt vẫn bị đánh)
+// fell = nhà vừa sập ở đợt trước → đợt này quái yếu đi 30% (đỡ nản cho em yếu)
+export const hpMul = (pre, k, fell) => Math.round(clamp(1.8 * (defPower(pre) / REF(k)) ** 0.95 * (fell ? 0.7 : 1), fell ? 0.5 : 0.7, 14) * 100) / 100;
+export const STARTER = [{ k: 'archer', s: 4, l: 1 }];   // tháp tặng lúc vào game (ô khúc cua dưới, gần lỗ chuột)   // cân bằng bal3 (em nhanh ~650 🪙/đợt vẫn bị đánh)
 export const waveAt = (startedAt, k) => startedAt + k * DEF.WAVE_MS;
 export const waveNo = (startedAt, now) => startedAt ? Math.max(0, Math.floor((now - startedAt) / DEF.WAVE_MS)) : 0; // số đợt đã tới
 export const bossWave = durSec => Math.max(1, Math.floor((durSec * 1000 - 30000) / DEF.WAVE_MS)); // đợt cuối còn ≥30 s trước giờ hết
