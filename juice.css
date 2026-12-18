@@ -190,3 +190,16 @@ body.final30::after { content: ''; position: fixed; inset: 0; z-index: 60; point
 .chests.tc .x3 { position: absolute; top: 34%; left: 58%; z-index: 2; background: #a855f7; color: #fff; border-radius: 99px; padding: 0 6px; font-size: .9rem; }
 .r-common { --rc: #94a3b8; } .r-rare { --rc: #3b82f6; } .r-epic { --rc: #a855f7; } .r-legend { --rc: #f59e0b; } .r-bad { --rc: #ef4444; }
 .hplay > .sub { width: fit-content; max-width: 96%; margin: 8px auto 0; padding: 5px 16px; border-radius: 99px; background: rgba(25, 15, 45, .62); color: #fff; }
+
+/* ---- C Fish (cô 18/12): sổ sưu tầm 12 loài + nhãn độ hiếm ---- */
+.hitfx.fishgot { position: relative; }
+.hitfx .frar { font-style: normal; background: var(--rc); color: #fff; font-weight: 900; font-size: .95rem; padding: 3px 14px; border-radius: 99px; animation: reveal .5s; text-shadow: 0 1px 0 rgba(0, 0, 0, .3); }
+.hitfx.r-legend .hfimg, .hitfx.r-epic .hfimg { filter: drop-shadow(0 0 12px var(--rc)); }
+.hitfx .fnew { font-style: normal; font-weight: 900; color: #fff; background: linear-gradient(90deg, #22c55e, #14b8a6); padding: 4px 14px; border-radius: 99px; animation: reveal .5s .35s both; }
+.fdex { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; margin-top: 8px; padding: 6px 8px; max-width: 330px; background: rgba(255, 255, 255, .85); border-radius: 14px; box-shadow: 0 3px 0 rgba(0, 0, 0, .12); }
+.fdex b { width: 100%; text-align: center; font-size: .95rem !important; color: #0e7490 !important; text-shadow: none !important; }
+.fdex img { height: 30px; width: 38px; object-fit: contain; filter: brightness(0) opacity(.22); }
+.fdex img.got { filter: none; }
+.fdex img.nw { animation: dexpop .9s .3s both; }
+@keyframes dexpop { 0% { transform: scale(0) rotate(-30deg); } 60% { transform: scale(1.6) rotate(10deg); } 100% { transform: scale(1); } }
+.hitfx.fishgot > b { font-size: 2rem; line-height: 1.1; text-align: center; }

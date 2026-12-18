@@ -1,7 +1,7 @@
 import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, flavourOf, artUrl } from './scenes2d.js?v=19';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, flavourOf, artUrl } from './scenes2d.js?v=20';
 import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=4';
 import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, STARTER } from './eco.js?v=7';
 
@@ -59,7 +59,7 @@ const medal = i => ['🥇', '🥈', '🥉'][i] || '#' + (i + 1);
 const joinUrl = pin => location.origin + location.pathname + '?pin=' + pin + (api.local ? '&demo' : '');
 const playersOf = g => Object.entries(g?.players || {})
   .filter(([, p]) => p && p.name)
-  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null, eco: p.eco || null, miss: p.miss || {}, hist: p.hist ?? null, fixed: p.fixed || {}, redo: p.redo || null, team: p.team ?? null, booms: p.booms || 0, pass: p.pass || null, gd: p.gd || null, skip: p.skip ?? null, draw: p.draw || null, act: p.act || 0, claim: p.claim || null, fishc: p.fishc || null, lv: p.lv || null, ck: p.ck || null }))
+  .map(([id, p]) => ({ id, name: p.name, avatar: p.avatar || '🙂', score: p.score || 0, right: p.right || 0, wrong: p.wrong || 0, online: p.online !== false, joinedAt: p.joinedAt || 0, hearts: p.hearts ?? HEARTS, ans: p.ans || null, eco: p.eco || null, miss: p.miss || {}, hist: p.hist ?? null, fixed: p.fixed || {}, redo: p.redo || null, team: p.team ?? null, booms: p.booms || 0, pass: p.pass || null, gd: p.gd || null, skip: p.skip ?? null, draw: p.draw || null, act: p.act || 0, claim: p.claim || null, fishc: p.fishc || null, fdex: p.fdex || '', lv: p.lv || null, ck: p.ck || null }))
   .sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
 
 // ---------- Bộ từ vựng có tranh ----------
@@ -193,6 +193,9 @@ const FISH = [
   { id: 'shark', name: 'Shark', lb: [60, 100], w: 3 }, { id: 'chest', name: 'Treasure chest', lb: [50, 50], w: 3, chest: true }, { id: 'gold', name: 'GOLDEN FISH', lb: [150, 200], w: 1 },
 ];
 const FRENZY = [55000, 80000], FRENZY_LEN = 15000;
+// C (cô 18/12): sổ sưu tầm 12 loài (loài mới +5 lb) + độ hiếm mỗi lần câu
+const FISH_RAR = { gold: ['legend', 'LEGENDARY!'], shark: ['epic', 'EPIC!'], sword: ['epic', 'EPIC!'], chest: ['epic', 'EPIC!'], tuna: ['rare', 'RARE!'], octo: ['rare', 'RARE!'], boot: ['bad', 'JUNK'], can: ['bad', 'JUNK'], duck: ['bad', 'JUNK'] };
+const DEX_NEW = 5;
 // ---- 🗺️ Chiếm đất: game.land = { cw, ch, c: { ô: { o, t } } }; em gửi players/x/claim = { i, n }, máy cô duyệt ----
 const LAND_SHIELD = 10000, LAND_PAL = ['#ff4d6d', '#14b8a6', '#ff9f1c', '#5b6cff', '#c04cfd', '#2fbf4a', '#ff6b35', '#1e90ff', '#e84393', '#00a6a6', '#f4c20d', '#8e5cff'];
 const landColors = list => { const m = {}; byJoin(list).forEach((p, i) => { m[p.id] = LAND_PAL[i % LAND_PAL.length]; }); return m; };
@@ -1256,7 +1259,7 @@ function hostGame(pin) {
         if (game.deck && !deckH) return toast('Loading questions… try again');
         const t0 = api.now() + INTRO_MS; // ✨ mở màn: thẻ chế độ + 3-2-1-GO, game thật bắt đầu lúc t0
         const u = { status: 'playing', endsAt: t0 + game.duration * 1000, startedAt: t0, round: null, boss: null, bomb: null, result: null, tugWin: null, lava: null, duel: null, king: null, fish: null, land: null };
-        ps.forEach(p => { u[`players/${p.id}/act`] = 0; u[`players/${p.id}/claim`] = null; u[`players/${p.id}/fishc`] = null; u[`players/${p.id}/accb`] = null; u[`players/${p.id}/bc`] = null; u[`players/${p.id}/eco`] = null; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null; });
+        ps.forEach(p => { u[`players/${p.id}/act`] = 0; u[`players/${p.id}/claim`] = null; u[`players/${p.id}/fishc`] = null; u[`players/${p.id}/fdex`] = null; u[`players/${p.id}/accb`] = null; u[`players/${p.id}/bc`] = null; u[`players/${p.id}/eco`] = null; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null; u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null; });
         lavaH = null; drUsed = new Set(); kingSeen = null; landSeen = null;
         if (md === 'boss') {
           const tot = ps.length * (game.duration / 60) * BOSS_RATE;
@@ -1351,7 +1354,7 @@ function hostGame(pin) {
         const ps = playersOf(game), all = classMiss(ps).map(([k]) => k);
         const u = { status: 'lobby', endsAt: null, startedAt: null, events: null, round: null, mode: nextMode, review: review || null, reviewAll: review ? all : null, boss: null, bomb: null, result: null, tugWin: null, lava: null, duel: null, king: null, fish: null, land: null };
         ps.forEach(p => {
-          u[`players/${p.id}/act`] = 0; u[`players/${p.id}/claim`] = null; u[`players/${p.id}/fishc`] = null; u[`players/${p.id}/accb`] = null; u[`players/${p.id}/eco`] = null;
+          u[`players/${p.id}/act`] = 0; u[`players/${p.id}/claim`] = null; u[`players/${p.id}/fishc`] = null; u[`players/${p.id}/fdex`] = null; u[`players/${p.id}/accb`] = null; u[`players/${p.id}/eco`] = null;
           u[`players/${p.id}/booms`] = 0; u[`players/${p.id}/pass`] = null; u[`players/${p.id}/gd`] = null; u[`players/${p.id}/skip`] = null; u[`players/${p.id}/draw`] = null;
           u[`players/${p.id}/score`] = 0; u[`players/${p.id}/bc`] = null; u[`players/${p.id}/right`] = 0; u[`players/${p.id}/wrong`] = 0; u[`players/${p.id}/hearts`] = HEARTS; u[`players/${p.id}/ans`] = null;
           u[`players/${p.id}/redo`] = review && missKeys(p).length ? missKeys(p) : null; u[`players/${p.id}/miss`] = null; u[`players/${p.id}/hist`] = null; u[`players/${p.id}/fixed`] = null;
@@ -2135,12 +2138,15 @@ function playerGame(pin) {
     sfx('click');
     await new Promise(r => setTimeout(r, 650));
     if ($('#stage') !== stage) return;
-    const big = lb >= 60 || fx.id === 'gold';
-    stage.innerHTML = `<div class="hitfx fishgot ${big ? 'big' : ''} ${lb ? '' : 'junk'}"><span><img class="hfimg" src="${artUrl('fish-' + fx.id)}" alt="🐟"></span><b>${fx.name}${lb ? ` · ${lb} lb` : ''}</b><small>${lb ? `+${lb}${frenzy ? ' 🌟 FRENZY ×2' : ''}${lucky ? ' · 🔥 Lucky cast!' : ''}` : 'Oops! 0 lb 😅'}</small></div>`;
+    const big = lb >= 60 || fx.id === 'gold', dex = new Set((myInfo().fdex || '').split(',').filter(Boolean)), isNew = !dex.has(fx.id), [rc, rl] = FISH_RAR[fx.id] || ['common', ''];
+    if (isNew) dex.add(fx.id);
+    const book = `<div class="fdex"><b>📖 ${dex.size}/${FISH.length}</b>${FISH.map(f => `<img class="${dex.has(f.id) ? 'got' : ''} ${isNew && f.id === fx.id ? 'nw' : ''}" src="${artUrl('fish-' + f.id)}" alt="">`).join('')}</div>`;
+    stage.innerHTML = `<div class="hitfx fishgot ${big ? 'big' : ''} ${lb ? '' : 'junk'} r-${rc}">${rl ? `<i class="frar">${rl}</i>` : ''}<span><img class="hfimg" src="${artUrl('fish-' + fx.id)}" alt="🐟"></span><b>${fx.name}${lb ? ` · ${lb} lb` : ''}</b><small>${lb ? `+${lb}${frenzy ? ' 🌟 FRENZY ×2' : ''}${lucky ? ' · 🔥 Lucky cast!' : ''}` : 'Oops! 0 lb 😅'}</small>${isNew ? `<em class="fnew">📖 NEW! +${DEX_NEW} lb</em>` : ''}${book}</div>`;
     sfx(big ? 'jackpot' : lb ? 'coin' : 'wrong');
-    await Promise.all([changeScore(s => s + lb), api.update(MY, { fishc: { id: fx.id, lb, t: api.now() } })]);
+    if (isNew) setTimeout(() => sfx('magic'), 450);
+    await Promise.all([changeScore(s => s + lb + (isNew ? DEX_NEW : 0)), api.update(MY, { fishc: { id: fx.id, lb, t: api.now() }, fdex: [...dex].join(',') })]);
     if (big) feed(`🎣 ${who(myInfo())} caught a ${fx.name} (${lb} lb)!`, null, 'big');
-    autoNext(stage, big ? 1300 : 900);
+    autoNext(stage, big ? 1600 : isNew ? 1400 : 1000);
   }
   // ----- 🗺️ Chiếm đất: đúng → chọn 1 ô (3 câu liền = 2 ô) -----
   async function landClaim() {
@@ -2265,7 +2271,7 @@ function playerGame(pin) {
       hot = mine && K.hp <= 2;
     } else if (md === 'fish') {
       const F = game.fish, fr = api.now() < (F?.until || 0), best = list.reduce((b, p) => (p.fishc && (!b || p.fishc.lb > b.fishc.lb) ? p : b), null);
-      h = fr ? '<b class="frz">🌟 FISH FRENZY! Every catch ×2!</b>' : `<b>🎣 Catch the heaviest fish!</b>${best && best.fishc.lb ? `<small>Last big catch: ${esc(best.name)} ${best.fishc.lb} lb</small>` : ''}`;
+      h = fr ? '<b class="frz">🌟 FISH FRENZY! Every catch ×2!</b>' : `<b>🎣 Catch the heaviest fish!</b>${best && best.fishc.lb >= 20 ? `<small>Last big catch: ${esc(best.name)} ${best.fishc.lb} lb</small>` : ''}`;
       hot = fr;
     } else if (md === 'land') {
       const L = game.land, C = landCells(L), mine = Object.values(C).filter(c => c.o === me).length, N = L ? L.cw * L.ch : 0, free = N - Object.keys(C).length;

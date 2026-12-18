@@ -1072,6 +1072,9 @@ export class FishLake extends Scene {
       const c = p.fishc; if (!c || c.t === this.seen[p.id]) return; this.seen[p.id] = c.t;
       const s = this.seat(i, G), big = c.lb >= 60 || c.id === 'gold', hx = s.x + G.r * 1.7;
       this.jumps.push({ pid: p.id, id: c.id, lb: c.lb, x: hx, y0: this.hookY(i, G), y1: s.y - G.r * 1.6, t: this.t, big, wy: G.wy, splash: false });
+      if (big || ['gold', 'shark', 'sword', 'chest'].includes(c.id)) this.spot = { p, i, id: c.id, lb: c.lb, t: this.t + 0.5 }; // C: spotlight cá hiếm
+      const dn = (p.fdex || '').split(',').filter(Boolean).length; if (dn > (this.dex?.[p.id] || 0) && dn > 1) this.say(s.x, s.y - G.r * 2.4, `📖 ${dn}/12`, '#86efac', clamp(G.r * 0.7, 13, 26), { life: 1.6 });
+      (this.dex ||= {})[p.id] = dn;
       if (big) { this.flash = 0.6; this.flashC = '255,230,120'; this.sfx('jackpot'); } else this.sfx('pop');
     });
   }
@@ -1119,8 +1122,28 @@ export class FishLake extends Scene {
     [...this.ppl].sort((a, b) => b.score - a.score).slice(0, 5).forEach((p, i) => this.label(W - fs * 5.6, H - fs * (1.3 + (4 - i) * 1.6), `${i + 1}. ${p.avatar} ${p.name} ${p.score} lb`, { size: fs, maxW: fs * 10.5, bg: i ? 'rgba(255,255,255,.9)' : '#ffe28a' }));
   }
   over() {
+    const g = this.g, W = this.w, H = this.h;
+    // 📖 ai sưu tầm nhiều loài nhất (góc trái trên)
+    const dx = this.ppl.map(p => [p, (p.fdex || '').split(',').filter(Boolean).length]).sort((a, b) => b[1] - a[1])[0];
+    if (dx && dx[1] > 1) { const fs = clamp(H * 0.034, 12, 19); this.label(fs * 7.5, fs * 1.4, `📖 Fish book: ${dx[0].name} ${dx[1]}/12`, { size: fs, maxW: fs * 14, bg: 'rgba(255,255,255,.92)', border: '#0e7490' }); }
+    const S = this.spot, sk = S ? this.t - S.t : -1;
+    if (S && sk > 2.8) this.spot = null;
+    else if (S && sk >= 0) { // tối màn, rọi đèn vào người câu, cá to giữa màn
+      const G = this.geo(), st = this.seat(S.i, G), a = sk < 0.25 ? sk / 0.25 : sk > 2.4 ? 1 - (sk - 2.4) / 0.4 : 1, R = G.r * 2.6, cx = W / 2, cy = H * 0.45, fh = H * (S.id === 'gold' ? 0.42 : 0.36);
+      g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(5,10,30,.72)'; g.beginPath(); g.rect(0, 0, W, H); g.arc(st.x, st.y, R, 0, 7, true); g.fill('evenodd');
+      g.strokeStyle = 'rgba(255,240,170,.9)'; g.lineWidth = 4; g.beginPath(); g.arc(st.x, st.y, R, 0, 7); g.stroke();
+      g.save(); g.translate(cx, cy); g.rotate(this.t * 0.6); g.fillStyle = S.id === 'gold' ? 'rgba(255,214,80,.35)' : 'rgba(170,220,255,.28)';
+      for (let k = 0; k < 12; k++) { g.rotate(Math.PI / 6); g.beginPath(); g.moveTo(0, 0); g.lineTo(H * 0.6, -H * 0.06); g.lineTo(H * 0.6, H * 0.06); g.fill(); } g.restore();
+      const u = easeOut(clamp(sk / 0.45, 0, 1));
+      this.pic('fish-' + S.id, cx, cy, fh * (0.4 + 0.6 * u), { ax: 0.5, ay: 0.5, rot: Math.sin(this.t * 5) * 0.08 });
+      const NM = { gold: '🌟 GOLDEN FISH', shark: '🦈 SHARK', sword: '⚔️ SWORDFISH', chest: '💰 TREASURE CHEST' }[S.id] || '🐟 BIG FISH';
+      this.label(cx, cy - fh * 0.62, `${NM}!`, { size: clamp(H * 0.075, 22, 44), bg: S.id === 'gold' ? '#ffd23f' : '#a855f7', c: S.id === 'gold' ? '#5b3400' : '#fff', border: '#fff' });
+      this.label(cx, cy + fh * 0.62, `${S.p.avatar} ${S.p.name} · ${S.lb} lb`, { size: clamp(H * 0.055, 16, 32), bg: 'rgba(255,255,255,.95)', border: this.cols[S.p.id] });
+      g.restore();
+      if (!S.fx) { S.fx = 1; this.sfx('magic'); this.fireworks(S.id === 'gold' ? ['#ffd60a', '#fff', '#ffb703'] : ['#c084fc', '#fff', '#60a5fa'], S.id === 'gold' ? 8 : 4, 0.1, 0.35); }
+    }
     if (!(this.F && this.now() < (this.F.until || 0))) return;
-    const g = this.g, W = this.w, H = this.h, left = Math.ceil((this.F.until - this.now()) / 1000), a = 0.25 + 0.15 * Math.sin(this.t * 6);
+    const left = Math.ceil((this.F.until - this.now()) / 1000), a = 0.25 + 0.15 * Math.sin(this.t * 6);
     const gr = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H); gr.addColorStop(0, 'rgba(255,215,0,0)'); gr.addColorStop(1, `rgba(255,200,0,${a})`); g.fillStyle = gr; g.fillRect(0, 0, W, H);
     this.label(W / 2, H * 0.1, `🌟 FISH FRENZY ×2 · ${left}s`, { size: clamp(H * 0.06, 20, 36), bg: 'rgba(255,170,0,.95)', c: '#fff', border: '#fff' });
     if (Math.random() < 0.3) this.burst(rnd(0, W), rnd(H * 0.2, H * 0.8), 1, { kind: 'star', c: '#ffe066', v0: 10, v1: 40, g: 0, r0: 4, r1: 7 });
