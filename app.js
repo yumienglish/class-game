@@ -58,10 +58,13 @@ const playersOf = g => Object.entries(g?.players || {})
 
 // ---------- Bộ từ vựng có tranh ----------
 const DECKS = {
+  hk189: { title: 'HK1 Exam & Traps – English 8 + 9 (PIE02 · G8 / G9)', file: './decks/hk189.js?v=1', types: ['mc'], levels: [8, 9], retry: true },
   hk145: { title: 'HK1 – English 4 + 5 (🐣 Grade 4 / Grade 5)', file: './decks/hk145.js?v=2', types: ['mc'], levels: true },
   gs10: { title: 'Grade 10 – Global Success U1–5 (HK1)', file: './decks/gs10.js?v=1', types: ['vi', 'en2vi', 'spell', 'form', 'col'] },
   u8: { title: 'Unit 8 – Get Set, Go! (PET B1)', file: './decks/unit8.js?v=3', types: ['pic', 'vi', 'def', 'word2pic'] },
 };
+const deckLv = id => { const v = DECKS[id]?.levels; return Array.isArray(v) ? v : v ? [4, 5] : null; };
+const uEsc = s => esc(s).replace(/&lt;u&gt;(.*?)&lt;\/u&gt;/g, '<u>$1</u>');
 const QTYPES = { pic: '🖼️ Picture → word', vi: '💬 Vietnamese → word', def: '📖 Meaning → word', word2pic: '🔤 Word → picture',
   mc: '✏️ Sentences', en2vi: '🇻🇳 Word → Vietnamese', spell: '🔠 Spell it', form: '🧩 Word form', col: '🔗 Collocation' };
 const WORD_TYPES = ['pic', 'vi', 'def', 'word2pic', 'en2vi', 'spell'];
@@ -241,7 +244,7 @@ function reviewPool(pool, game, uid) {
 function missHtml(deck, game, key) {
   const t = key[0], rest = key.slice(2);
   if (t === 'w') { const w = deck?.words.find(x => fbKey(x.w) === rest); return w ? `<b>${esc(w.w)}</b> – ${esc(w.vi)}` : esc(rest); }
-  if (t === 'm') { const it = deck?.qs?.[+rest]; return it ? `${esc(it.s)} → <b>${esc(it.x || it.a[0])}</b>` : esc(key); }
+  if (t === 'm') { const it = deck?.qs?.[+rest]; return it ? `${uEsc(it.s)} → <b>${uEsc(it.x || it.a[0])}</b>` : esc(key); }
   if (t === 'f' || t === 'c') { const it = deck?.[t === 'f' ? 'forms' : 'cols']?.[+rest]; return it ? gapHtml(it.s, it.a[0]) : esc(key); }
   const q = game?.questions?.[+rest]; return q ? `${esc(q.q)} → <b>${esc(q.a[0])}</b>` : esc(key);
 }
@@ -282,13 +285,14 @@ function gapQuestion(it, k) {
     opts: shuffle(it.a.map((t, i) => ({ html: esc(t), ok: i === 0 }))),
   };
 }
-const MC_SUB = { gap: '✏️ Fill the gap', mist: '🔍 Which word is wrong?', mc: '🅰️ Choose the answer', ask: '❓ Which question?' };
+const MC_SUB = { gap: '✏️ Fill the gap', mist: '🔍 Which word is wrong?', mc: '🅰️ Choose the answer', ask: '❓ Which question?', pron: '🔊 Different underlined sound?', stress: '🔊 Different main stress?', rw: '✍️ Choose the best rewrite' };
 function mcQuestion(it) {
-  const prompt = it.t === 'gap' ? gapHtml(it.s) : it.t === 'ask' ? `💬 “${esc(it.s)}”` : esc(it.s);
+  const oneGap = (it.t === 'gap' || (it.t === 'mc' && it.s.includes('___') && !it.a[0].includes(' / ')));
+  const prompt = it.t === 'gap' || (it.t === 'mc' && it.s.includes('___')) ? gapHtml(it.s) : it.t === 'ask' ? `💬 “${esc(it.s)}”` : uEsc(it.s);
   return {
     prompt: `<div class="qsub">${MC_SUB[it.t] || ''}</div><div class="qtext">${prompt}</div>`,
-    answer: it.t === 'gap' ? gapHtml(it.s, it.a[0]) : `<b>${esc(it.x || it.a[0])}</b>`,
-    opts: shuffle(it.a.map((t, i) => ({ html: esc(t), ok: i === 0 }))),
+    answer: oneGap ? gapHtml(it.s, it.a[0]) : `<b>${uEsc(it.x || it.a[0])}</b>`,
+    opts: shuffle(it.a.map((t, i) => ({ html: uEsc(t), ok: i === 0 }))),
   };
 }
 function makeDeckQ(deck, entry, types, cats, noSpell) {
@@ -793,7 +797,9 @@ function hostGame(pin) {
 
   // ----- Sinh tử: giáo viên ra câu, chấm, trừ tim -----
   function svQuestion() {
-    const pool = reviewPool(game.deck ? deckPool(deckH, game.cats || [], game.types || [], 5) : textPool(game.questions), game, null);
+    const lv = deckLv(game.deck), ps = playersOf(game);
+    const svLv = !lv ? null : ps.length && ps.every(p => p.lv === lv[0]) ? lv[0] : lv[1];
+    const pool = reviewPool(game.deck ? deckPool(deckH, game.cats || [], game.types || [], svLv) : textPool(game.questions), game, null);
     const e = pool[Math.floor(Math.random() * pool.length)];
     const Q = game.deck ? makeDeckQ(deckH, e, game.types || [], game.cats || [], true) : textQuestion(e.item);
     Q.key = e.key;
@@ -1216,7 +1222,7 @@ function hostGame(pin) {
         const b = e.target.closest('[data-kick]');
         if (b) { if (confirm('Remove this player?')) api.remove(`${P}/players/${b.dataset.kick}`); return; }
         const lb = e.target.closest('[data-lv]');
-        if (lb) { const p = playersOf(game).find(x => x.id === lb.dataset.lv); if (p) api.update(P, { [`players/${p.id}/lv`]: p.lv === 4 ? null : 4 }); sfx('click'); return; }
+        if (lb) { const lo = deckLv(game.deck)?.[0] || 4, p = playersOf(game).find(x => x.id === lb.dataset.lv); if (p) api.update(P, { [`players/${p.id}/lv`]: p.lv === lo ? null : lo }); sfx('click'); return; }
         const sw = e.target.closest('[data-sw]');
         if (sw) { const p = playersOf(game).find(x => x.id === sw.dataset.sw); if (p) api.update(P, { [`players/${p.id}/team`]: p.team === 0 ? 1 : 0 }); sfx('click'); return; }
         if (e.target.closest('[data-mix]')) {
@@ -1336,15 +1342,16 @@ function hostGame(pin) {
       if (Object.keys(u).length) api.update(P, u).catch(() => {});
     }
     if (view === 'lobby') {
-      const lvOn = DECKS[game.deck]?.levels;
-      const chip = p => `<div class="pchip ${p.online ? '' : 'off'} ${seenChips.has(p.id) ? '' : 'new'}" ${modeOf() === 'tug' ? `data-sw="${esc(p.id)}" title="Click = change team"` : ''}><span>${p.avatar}</span>${esc(p.name)}${histList(p).length ? ` <small class="pin" title="Words missed in earlier games">📌${histList(p).length}</small>` : ''}${lvOn ? `<button data-lv="${esc(p.id)}" class="lvb ${p.lv === 4 ? 'on' : ''}" title="Grade 4 questions">🐣 G4</button>` : ''}<button data-kick="${esc(p.id)}" title="Remove">×</button></div>`;
+      const lv = deckLv(game.deck), lo = lv?.[0], lvLbl = lo === 4 ? '🐣 G4' : lo ? `8️⃣ G${lo}` : '';
+      const chip = p => `<div class="pchip ${p.online ? '' : 'off'} ${seenChips.has(p.id) ? '' : 'new'}" ${modeOf() === 'tug' ? `data-sw="${esc(p.id)}" title="Click = change team"` : ''}><span>${p.avatar}</span>${esc(p.name)}${histList(p).length ? ` <small class="pin" title="Words missed in earlier games">📌${histList(p).length}</small>` : ''}${lv ? `<button data-lv="${esc(p.id)}" class="lvb ${p.lv === lo ? 'on' : ''}" title="Grade ${lo} questions (off = Grade ${lv[1]})">${lvLbl}</button>` : ''}<button data-kick="${esc(p.id)}" title="Remove">×</button></div>`;
+      const lvHint = lv && lo !== 4 && list.length ? `<div class="hint">Click <b>${lvLbl}</b> next to Grade ${lo} students (others get Grade ${lv[1]}).</div>` : '';
       if (modeOf() === 'tug' && list.length) {
         const { t } = teamPlan(list), fix = {};
         list.forEach(p => { if (p.team !== t[p.id]) fix[`players/${p.id}/team`] = t[p.id]; });
         if (Object.keys(fix).length && !teamBusy) { teamBusy = true; api.update(P, fix).finally(() => { teamBusy = false; }); }
         $('#lobby').innerHTML = `<div class="tlobby">${TEAMS.map((tm, k) => `<div class="tcol" style="--tc:${tm.c}"><div class="thead" style="background:${tm.c}">${tm.e} ${tm.name}</div>${list.filter(p => t[p.id] === k).map(chip).join('')}</div>`).join('')}</div>
-          <div class="hint">Click a name to change team · <button data-mix class="ghost small">🔀 Mix teams</button></div>`;
-      } else $('#lobby').innerHTML = list.length ? list.map(chip).join('') : '<div class="sub">Waiting for players… 👀</div>';
+          <div class="hint">Click a name to change team · <button data-mix class="ghost small">🔀 Mix teams</button></div>${lvHint}`;
+      } else $('#lobby').innerHTML = list.length ? list.map(chip).join('') + lvHint : '<div class="sub">Waiting for players… 👀</div>';
       if (list.some(p => !seenChips.has(p.id))) sfx('pop');
       list.forEach(p => seenChips.add(p.id));
     } else if (view === 'playing') {
@@ -1467,6 +1474,7 @@ function playerGame(pin) {
   // combo: đúng liền 3 câu = x2, 6 câu = x3 (sai về x1); hết giờ đúng ≥80% = +20% điểm (không áp cho đua – điểm là số bước)
   const multOf = () => careful() && modeOf() !== 'treasure' ? (combo >= 6 ? 3 : combo >= 3 ? 2 : 1) : 1;
   const careful = () => MODE_GROUPS[0][2].includes(modeOf());
+  const retryOn = () => careful() || !!DECKS[game?.deck]?.retry;
   let eco = null, ecoTab = 'q', ecoSaveT = null, ecoSel = null, ecoWarn = 0, ecoSig = '';
   const isEco = () => ['shop', 'defend'].includes(modeOf());
   let creamWrong = 0, svKey = '', streak = 0, stripKey = '', bossLvlSeen = null;
@@ -1632,8 +1640,8 @@ function playerGame(pin) {
     const list = playersOf(game);
     if (view === 'ended') return fillMyMiss();
     if (view === 'lobby') {
-      const tug = modeOf() === 'tug', tm = TEAMS[myInfo().team];
-      $('#lobby').innerHTML = list.map(p => `<div class="pchip ${p.id === me ? 'me' : ''} ${seenChips.has(p.id) ? '' : 'new'}"><span>${tug && TEAMS[p.team] ? TEAMS[p.team].e : ''}${p.avatar}</span>${esc(p.name)}${p.lv === 4 ? ' 🐣' : ''}</div>`).join('');
+      const tug = modeOf() === 'tug', tm = TEAMS[myInfo().team], lo = deckLv(game.deck)?.[0];
+      $('#lobby').innerHTML = list.map(p => `<div class="pchip ${p.id === me ? 'me' : ''} ${seenChips.has(p.id) ? '' : 'new'}"><span>${tug && TEAMS[p.team] ? TEAMS[p.team].e : ''}${p.avatar}</span>${esc(p.name)}${lo && p.lv === lo ? (lo === 4 ? ' 🐣' : ` · G${lo}`) : ''}</div>`).join('');
       if ($('#myteam')) $('#myteam').innerHTML = tug && tm ? `<div class="modebadge" style="background:${tm.c};color:#fff;box-shadow:none">🪢 You are in ${tm.e} ${tm.name}</div>` : tug ? '<div class="modebadge">🪢 Tug of war</div>' : '';
       if ($('#myold')) { const n = histList(myInfo()).length; $('#myold').innerHTML = n ? `<div class="modebadge rv">📌 ${n} word${n > 1 ? 's' : ''} you missed last time will come back. Try to remember!</div>` : ''; }
       if (seenChips.size && list.some(p => !seenChips.has(p.id))) sfx('pop');
@@ -1671,7 +1679,8 @@ function playerGame(pin) {
     }
     if (modeOf() === 'animal' && myInfo().score >= GOAL) { stage.innerHTML = '<div class="msg good">🏁 You crossed the finish line! 🏆</div>'; return; }
     if (modeOf() === 'race' && myInfo().score >= GOAL) { stage.innerHTML = '<div class="msg good">🏴‍☠️ You reached the treasure island! 💰</div>'; return; }
-    const pool = reviewPool(game.deck ? deckPool(deck, game.cats || [], game.types?.length ? game.types : ['pic'], myInfo().lv === 4 ? 4 : 5) : textPool(game.questions), game, me);
+    const lv = deckLv(game.deck), myLv = lv ? (myInfo().lv === lv[0] ? lv[0] : lv[1]) : null;
+    const pool = reviewPool(game.deck ? deckPool(deck, game.cats || [], game.types?.length ? game.types : ['pic'], myLv) : textPool(game.questions), game, me);
     if (!pool.length) { stage.innerHTML = '<div class="msg">No questions yet</div>'; return; }
     if (order.length !== pool.length) { order = []; qi = 0; } // cô vừa đổi lớp (🐣) → bộ câu khác
     if (qi >= order.length) {
@@ -1681,7 +1690,7 @@ function playerGame(pin) {
       qi = 0;
     }
     qn++;
-    const ri = careful() ? retry.findIndex(r => r.due <= qn) : -1;
+    const ri = retryOn() ? retry.findIndex(r => r.due <= qn) : -1;
     let old = null;
     if (ri < 0 && qn % 3 === 2) for (const k of histList(myInfo())) { if (oldDone.has(k)) continue; oldDone.add(k); old = pool.find(e => e.key === k); if (old) break; } // 📌 từ buổi trước, cứ ~3 câu 1 từ
     const item = ri >= 0 ? retry.splice(ri, 1)[0].item : old || pool[order[qi++]];
@@ -1711,7 +1720,8 @@ function playerGame(pin) {
   function recallQ(Q, item, old) {
     const tag = old ? '<div class="retrytag old">📌 You missed this last time – do you remember?</div>' : '<div class="retrytag">🔁 You missed this one – try again!</div>';
     const it = item.item;
-    if (item.k === 'mc' && it.t === 'gap' && /^[a-z][a-z' -]{1,15}$/i.test(it.a[0])) return { spell: it.a[0], answer: Q.answer, prompt: `${tag}<div class="qsub">✍️ Spell the missing word:</div><div class="qtext">${gapHtml(it.s)}</div>` };
+    const canTile = careful() || (it.a[0].length <= 10 && !['bomb', 'king'].includes(modeOf()));
+    if (item.k === 'mc' && it.t === 'gap' && canTile && /^[a-z][a-z' -]{1,15}$/i.test(it.a[0])) return { spell: it.a[0], answer: Q.answer, prompt: `${tag}<div class="qsub">✍️ Spell the missing word:</div><div class="qtext">${gapHtml(it.s)}</div>` };
     if (item.k === 'w' && deck && canSpell(it)) { const S = deckQuestion(deck, it, 'spell', []); return { ...S, prompt: tag + S.prompt }; }
     return { ...Q, prompt: tag + Q.prompt };
   }
@@ -1751,7 +1761,8 @@ function playerGame(pin) {
     bumpStat(ok ? 'right' : 'wrong', ok ? null : Q.key);
     if (ok && Q.key && histList(myInfo()).includes(Q.key)) api.update(MY, { [`fixed/${Q.key}`]: 1 }).catch(() => {}); // từ cũ đã nhớ lại
     if (careful()) { const m0 = multOf(); combo = ok ? combo + 1 : 0; const m1 = multOf(); if (ok && m1 > m0) setTimeout(() => toast(`🔥 ${combo} right in a row! Points ×${m1}`, 1400), 400); if (!ok && m0 > 1) toast('💔 Combo lost – back to ×1', 1300); gainMult = ok && !['shop', 'defend'].includes(modeOf()) ? m1 : 1; }
-    if (careful()) { if (ok) wrongRun = 0; else { wrongRun++; if (curItem) retry.push({ item: curItem, due: qn + 3 }); } }
+    if (careful()) { if (ok) wrongRun = 0; else wrongRun++; }
+    if (retryOn() && !ok && curItem && !retry.some(r => r.item.key === curItem.key)) retry.push({ item: curItem, due: qn + 3 });
     sfx(ok ? 'correct' : 'wrong');
     const md = modeOf(), race = md === 'race', fast = STRIP.includes(md);
     if (!ok) setTimeout(() => { const a = $('#after'); if (a && a.getBoundingClientRect().bottom > innerHeight) { a.scrollIntoView({ behavior: 'smooth', block: 'end' }); autoScrolled = true; } }, 250); // điện thoại nhỏ: cho thấy đáp án + thanh chờ
@@ -1776,7 +1787,7 @@ function playerGame(pin) {
         : holder ? '<div class="sub">💣 Quick! Try the next one!</div>' : '';
       after.innerHTML = `<div class="msg bad">❌ Oops! The answer is: ${Q.answer}${extra}</div>`;
       if (race || md === 'tug' || md === 'animal') replay(stage, 'rock');
-      if (careful()) after.insertAdjacentHTML('beforeend', `<div class="sub carefuln">🔁 This question will come back. ${wrongRun >= 2 ? '🐢 2 wrong in a row – read carefully!' : 'Read the answer 👀'}</div>`);
+      if (retryOn()) after.insertAdjacentHTML('beforeend', `<div class="sub carefuln">🔁 This question will come back.${careful() ? (wrongRun >= 2 ? ' 🐢 2 wrong in a row – read carefully!' : ' Read the answer 👀') : ''}</div>`);
       nextButton(after, careful() ? (wrongRun >= 2 ? 7000 : 4000) : race ? 3000 : md === 'tug' || md === 'animal' ? 2000 : holder ? 600 : 1500);
     }
   }
