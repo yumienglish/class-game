@@ -1,0 +1,97 @@
+/* 🏝️ Treasure-island look (cô 18/12): Lilita One (titles, buttons) + Nunito (text), island backgrounds, chunky outlined game UI.
+   Loaded AFTER style.css; mode themes (body.seamode, bossmode…) keep their own backgrounds. */
+:root { --wood: #7a4a22; --wood-d: #4d2c10; --wood-l: #a66a35; --paper: #fff6dc; --paper-d: #ecd3a0; --out: #3b2410;
+  --gold1: #ffe066; --gold2: #ffb020; --gold-d: #b8640a; --sea: #19b6c9; --sea-d: #0b7d8f; --ink: #3b2410; --sub: #8a6a45; }
+body { font-family: 'Nunito', 'Baloo 2', system-ui, sans-serif; font-weight: 700; color: var(--ink);
+  background: #49c6e5 url(art/home-bg.webp) center / cover no-repeat fixed; }
+@media (orientation: portrait) { body { background-image: url(art/home-bg-tall.webp); } }
+h1, h2, .pin, button, .lbl, .htitle, .chip, .tbtn, .gfont { font-family: 'Lilita One', 'Nunito', sans-serif; font-weight: 400; letter-spacing: .02em; }
+.demo-banner { font-family: 'Nunito'; }
+
+/* panels = parchment with a wooden frame */
+.card { background: var(--paper) radial-gradient(ellipse at 50% 0, #fffdf3 0, transparent 70%); border: 5px solid var(--wood); border-radius: 30px;
+  box-shadow: inset 0 0 0 3px #f7e2b0, 0 8px 0 var(--wood-d), 0 20px 40px rgba(0, 30, 60, .35); padding: 26px 24px 22px; }
+.card > h1:first-child { display: table; margin: -48px auto 14px; padding: 6px 28px 8px; color: #fff; font-size: 2rem; border-radius: 16px;
+  background: repeating-linear-gradient(90deg, transparent 0 46px, rgba(0, 0, 0, .07) 46px 48px), linear-gradient(180deg, var(--wood-l), var(--wood) 60%, #643a17);
+  border: 4px solid var(--out); box-shadow: 0 5px 0 var(--out); text-shadow: 0 3px 0 var(--out), 0 0 2px var(--out); }
+.sub, .hint { color: var(--sub); }
+.lbl { font-size: 1.25rem; color: var(--wood-d); margin: 16px 0 8px; }
+
+/* inputs */
+input, select, textarea { border: 3px solid var(--wood-l); background: #fffdf6; border-radius: 16px; box-shadow: inset 0 3px 0 rgba(0, 0, 0, .06); }
+input:focus, select:focus, textarea:focus { border-color: var(--gold2); background: #fff; box-shadow: 0 0 0 4px rgba(255, 176, 32, .35); }
+input::placeholder { color: #b79a72; font-family: 'Nunito'; font-weight: 800; }
+
+/* buttons: chunky, dark outline, pressed look */
+button.ghost:active:not(:disabled), .chip:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--wood-l); }
+button.big { font-size: 1.9rem; padding: 12px 14px 14px; border: 4px solid var(--out); border-radius: 22px; color: #fff;
+  background: linear-gradient(180deg, var(--gold1), var(--gold2) 55%, #f08c00); text-shadow: 0 3px 0 var(--gold-d), 0 0 2px var(--gold-d);
+  box-shadow: inset 0 4px 0 rgba(255, 255, 255, .55), 0 7px 0 var(--out), 0 12px 20px rgba(0, 0, 0, .25); }
+button.big:active:not(:disabled) { box-shadow: inset 0 4px 0 rgba(255, 255, 255, .55), 0 2px 0 var(--out); }
+button.ghost, .chip { background: #fffdf6; color: var(--ink); text-shadow: none; border: 3px solid var(--wood-l); box-shadow: 0 4px 0 var(--wood-l); }
+.chip { font-size: 1.1rem; padding: 8px 16px; }
+.chip.on { background: linear-gradient(180deg, #8ff0c9, #2fc48d); color: #fff; border-color: var(--out); box-shadow: 0 4px 0 var(--out); text-shadow: 0 2px 0 rgba(0, 0, 0, .3); }
+#ctrls button, .ctrl { color: var(--ink); }
+
+/* ---------- Join (home) ---------- */
+.join { position: relative; margin-top: 70px; }
+.join .logo { display: none; }
+.join .brand { margin: -96px auto 6px; position: relative; text-align: center; }
+.join .brand img.bchest { width: 132px; filter: drop-shadow(0 6px 4px rgba(0, 0, 0, .3)); }
+.join .brand img.bparrot { position: absolute; width: 74px; right: 6%; top: 10px; transform: rotate(8deg); animation: bob 2.4s ease-in-out infinite; }
+.join h1 { font-size: 2.6rem; line-height: .95; margin: 2px 0 14px; color: var(--gold1); -webkit-text-stroke: 2px var(--out); paint-order: stroke fill;
+  text-shadow: 0 5px 0 var(--out), 0 9px 12px rgba(0, 0, 0, .3); }
+.join h1 small { display: block; font-size: 1.3rem; color: #fff; letter-spacing: .12em; }
+.join input { font-size: 1.5rem; font-family: 'Lilita One'; letter-spacing: .04em; padding: 12px; }
+.join #pin { font-size: 1.8rem; letter-spacing: .25em; }
+.join #pin::placeholder { letter-spacing: .03em; font-size: 1.4rem; }
+.join .lbl { text-align: center; }
+.avatars { gap: 8px; }
+.avb { font-size: 2rem; padding: 6px 0; border-radius: 18px; background: #fffdf6; border: 3px solid var(--paper-d); box-shadow: 0 4px 0 var(--paper-d); text-shadow: none; }
+.avb.on { background: linear-gradient(180deg, var(--gold1), var(--gold2)); border-color: var(--out); box-shadow: 0 4px 0 var(--out), 0 0 0 4px rgba(255, 224, 102, .6); transform: scale(1.1) rotate(-4deg); }
+.teacher { font-family: 'Nunito'; font-weight: 800; color: var(--sub); }
+@keyframes bob { 50% { transform: translateY(-8px) rotate(4deg); } }
+
+/* ---------- Lobby / waiting ---------- */
+.pin { color: var(--gold1); -webkit-text-stroke: 3px var(--out); paint-order: stroke fill; text-shadow: 0 6px 0 var(--out); }
+.pchip { background: #fffdf6; border: 3px solid var(--wood-l); box-shadow: 0 4px 0 var(--wood-l); font-family: 'Lilita One'; font-weight: 400; font-size: 1.15rem; padding: 4px 8px 4px 12px; }
+.pchip span { font-size: 1.8rem; }
+.pchip button { border: 0; box-shadow: none; text-shadow: none; }
+.pchip.me { background: #fff1b8; border-color: var(--gold2); }
+
+/* ---------- Host setup: big mode cards ---------- */
+#app:has(.setup) { max-width: 1180px; }
+.setup .mgroup { font-size: 1.3rem; color: var(--wood-d); margin: 14px 2px 8px; }
+.setup .mgroup small { font-family: 'Nunito'; font-weight: 800; font-size: .95rem; color: var(--sub); }
+.mcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 14px; }
+.mcard { display: flex; flex-direction: column; align-items: stretch; padding: 8px 8px 10px; text-align: center; background: #fffdf6; color: var(--ink); text-shadow: none;
+  border: 4px solid var(--wood-l); border-radius: 22px; box-shadow: 0 6px 0 var(--wood-l); transition: transform .12s; }
+.mcard:hover { transform: translateY(-3px) rotate(-.6deg); }
+.mcard img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 16px; }
+.mcard .mt { font-size: 1.45rem; line-height: 1.05; margin-top: 6px; }
+.mcard .md { font-family: 'Nunito'; font-weight: 800; font-size: .92rem; color: var(--sub); line-height: 1.25; margin-top: 4px; }
+.mcard.on { background: linear-gradient(180deg, #fff3b0, #ffd96a); border-color: var(--out); box-shadow: 0 6px 0 var(--out), 0 0 0 5px rgba(255, 176, 32, .5); transform: translateY(-3px); }
+.mcard.on .md { color: var(--wood-d); }
+#modeHint { font-size: 1.1rem; font-weight: 800; background: #fff1b8; border: 3px dashed var(--gold2); border-radius: 14px; padding: 8px 12px; margin-top: 12px; color: var(--wood-d); }
+.deckprev .wordprev { grid-column: 1 / -1; }
+.wordprev span { font-family: 'Nunito'; font-weight: 800; background: #fff1c8; border: 2px solid var(--paper-d); }
+
+/* ---------- Questions on phones ---------- */
+.qcard { background: var(--paper); border: 4px solid var(--out); box-shadow: inset 0 0 0 3px #f7e2b0, 0 6px 0 var(--out); }
+.qtext { font-weight: 900; font-size: clamp(1.4rem, 5.6vw, 2rem); }
+.qsub { font-family: 'Lilita One'; font-weight: 400; font-size: 1.15rem; color: var(--sub); letter-spacing: .03em; }
+.ans { font-family: 'Nunito'; font-weight: 900; font-size: clamp(1.15rem, 4.6vw, 1.5rem); border: 4px solid rgba(0, 0, 0, .35); border-radius: 20px;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, .35); box-shadow: inset 0 4px 0 rgba(255, 255, 255, .3), 0 6px 0 rgba(0, 0, 0, .35); min-height: 88px; }
+.ans .shape { font-size: 1.3rem; }
+.pstrip { background: rgba(255, 246, 220, .95); border: 3px solid var(--wood-l); font-family: 'Lilita One'; font-weight: 400; font-size: 1.15rem; }
+#toast .toast-item { font-family: 'Lilita One'; font-weight: 400; font-size: 1.2rem; background: var(--wood-d); border: 3px solid #fff3c4; }
+
+/* ---------- 🦄 Animal race / 🍦 Ice-cream tower (student phones) ---------- */
+body.animalmode { background: linear-gradient(180deg, #8fdcff 0, #bdf0a8 42%, #7dc95e 43%, #4fa33a 100%) fixed; }
+body.creammode { background: linear-gradient(180deg, #ffd6ec 0, #fff0f7 50%, #c9f7e6 100%) fixed; }
+.pstrip .simg { height: 42px; width: auto; display: block; }
+.pstrip .shp.run div { background: linear-gradient(90deg, #ffb703, #fb8500); }
+.pstrip .scoops { flex: 1; display: flex; align-items: center; overflow: hidden; }
+.pstrip .scoops img { height: 30px; width: auto; margin-right: -12px; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .2)); }
+.hitfx.run b, .hitfx.cream b { font-family: 'Lilita One'; font-weight: 400; }
+body.animalmode .hplay > .sub, body.animalmode .htitle { color: #fff; text-shadow: 0 2px 0 rgba(0, 60, 0, .5), 0 0 3px rgba(0, 60, 0, .5); }

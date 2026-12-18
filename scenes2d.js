@@ -1,6 +1,6 @@
 // 🐙 Boss / 💣 Bom / 🪢 Kéo co – cảnh 2D vẽ bằng canvas cho màn chiếu của cô (cùng kiểu race2d.js)
 const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
-const FONT = '"Baloo 2",system-ui,sans-serif';
+const FONT = '"Lilita One","Baloo 2",system-ui,sans-serif', FW = 400;
 const PAL = ['#ff4d6d', '#14b8a6', '#ff9f1c', '#5b6cff', '#c04cfd', '#2fbf4a', '#ff6b35', '#1e90ff', '#e84393', '#00a6a6', '#f4c20d', '#8e5cff'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -108,7 +108,7 @@ class Scene {
       const s = x.size * pop, y = x.y - easeOut(k) * x.rise;
       g.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
       if (x.star) { g.fillStyle = x.star; this.star(x.x, y - s * 0.3, s * 1.25, 0, 12, 0.62); }
-      g.font = `800 ${s}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `${FW} ${s}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.lineJoin = 'round'; g.lineWidth = Math.max(4, s * 0.16); g.strokeStyle = x.stroke; g.strokeText(x.txt, x.x, y);
       g.fillStyle = x.c; g.fillText(x.txt, x.x, y);
     });
@@ -167,7 +167,7 @@ class Scene {
   emoji(e, x, y, size) { const g = this.g; g.font = `${Math.max(6, size)}px ${EMOJI}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e, x, y); g.textBaseline = 'alphabetic'; }
   rr(x, y, w, h, r) { const g = this.g; r = Math.min(r, w / 2, h / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   label(x, y, txt, o = {}) {
-    const g = this.g, fs = o.size || 16; g.font = `800 ${fs}px ${FONT}`;
+    const g = this.g, fs = o.size || 16; g.font = `${FW} ${fs}px ${FONT}`;
     let t = txt; const maxW = o.maxW || 999;
     while (g.measureText(t).width > maxW && t.length > 2) t = t.slice(0, -2) + '…';
     const w = g.measureText(t).width + fs * 0.9, h = fs * 1.45;
@@ -432,7 +432,7 @@ export class BossFight extends Scene {
   hpBar(G) {
     const g = this.g, { W } = G, bh = clamp(G.H * 0.06, 24, 36), x = W * 0.22, w = W * 0.56, y = clamp(G.H * 0.085, 32, 50);
     const name = this.victory ? 'All bosses defeated!' : this.boss ? `${this.boss.name}  ·  BOSS ${this.boss.lvl + 1}/${this.n}` : '…';
-    g.font = `800 ${clamp(bh * 0.72, 17, 26)}px ${FONT}`; g.textAlign = 'center'; g.lineJoin = 'round';
+    g.font = `${FW} ${clamp(bh * 0.72, 17, 26)}px ${FONT}`; g.textAlign = 'center'; g.lineJoin = 'round';
     g.lineWidth = 6; g.strokeStyle = 'rgba(20,0,30,.75)'; g.strokeText(name, W / 2, y - 9); g.fillStyle = '#ffe28a'; g.fillText(name, W / 2, y - 9);
     const hp = this.victory ? 0 : this.hpShow, k = clamp(hp / (this.max || 1), 0, 1), kl = clamp(this.hpLag / (this.max || 1), 0, 1);
     g.fillStyle = 'rgba(20,8,35,.85)'; this.rr(x - 4, y - 4, w + 8, bh + 8, (bh + 8) / 2); g.fill();
@@ -447,7 +447,7 @@ export class BossFight extends Scene {
     g.fillStyle = 'rgba(0,0,0,.22)'; for (let i = 1; i < 10; i++) g.fillRect(x + (w * i) / 10 - 1, y, 2, bh);
     g.restore();
     g.lineWidth = 3; g.strokeStyle = '#ffd36b'; this.rr(x, y, w, bh, bh / 2); g.stroke();
-    g.font = `800 ${bh * 0.62}px ${FONT}`; g.textBaseline = 'middle';
+    g.font = `${FW} ${bh * 0.62}px ${FONT}`; g.textBaseline = 'middle';
     const txt = `${Math.max(0, Math.round(hp))} / ${this.max}`;
     g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.7)'; g.strokeText(txt, W / 2, y + bh / 2 + 1); g.fillStyle = '#fff'; g.fillText(txt, W / 2, y + bh / 2 + 1);
     g.textBaseline = 'alphabetic';
@@ -470,8 +470,8 @@ export class BossFight extends Scene {
     g.fillStyle = '#e0364f';
     for (let x = -60 + ((b.t * 160) % 60); x < W + 60; x += 60) { g.beginPath(); g.moveTo(x, y - bh / 2); g.lineTo(x + 30, y - bh / 2); g.lineTo(x + 18, y - bh / 2 + 10); g.lineTo(x - 12, y - bh / 2 + 10); g.fill(); g.beginPath(); g.moveTo(x, y + bh / 2); g.lineTo(x + 30, y + bh / 2); g.lineTo(x + 18, y + bh / 2 - 10); g.lineTo(x - 12, y + bh / 2 - 10); g.fill(); }
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    g.font = `800 ${bh * 0.42}px ${FONT}`; g.lineWidth = 8; g.strokeStyle = '#7a1020'; g.strokeText('⚠ ' + b.a, W / 2 + slide, y - bh * 0.13); g.fillStyle = '#ffd36b'; g.fillText('⚠ ' + b.a, W / 2 + slide, y - bh * 0.13);
-    g.font = `800 ${bh * 0.24}px ${FONT}`; g.fillStyle = '#fff'; g.fillText(b.b, W / 2 - slide, y + bh * 0.25);
+    g.font = `${FW} ${bh * 0.42}px ${FONT}`; g.lineWidth = 8; g.strokeStyle = '#7a1020'; g.strokeText('⚠ ' + b.a, W / 2 + slide, y - bh * 0.13); g.fillStyle = '#ffd36b'; g.fillText('⚠ ' + b.a, W / 2 + slide, y - bh * 0.13);
+    g.font = `${FW} ${bh * 0.24}px ${FONT}`; g.fillStyle = '#fff'; g.fillText(b.b, W / 2 - slide, y + bh * 0.25);
     g.textBaseline = 'alphabetic'; g.globalAlpha = 1;
   }
 }
@@ -767,15 +767,15 @@ export class TugWar extends Scene {
       const gr = g.createLinearGradient(0, y, 0, y + bh); gr.addColorStop(0, tm.c); gr.addColorStop(1, tm.d);
       g.fillStyle = gr; this.rr(x, y, bw, bh, 18); g.fill();
       g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.85)'; this.rr(x, y, bw, bh, 18); g.stroke();
-      g.fillStyle = '#fff'; g.font = `800 ${bh * 0.36}px ${FONT}`; g.textAlign = k ? 'right' : 'left'; g.textBaseline = 'middle';
+      g.fillStyle = '#fff'; g.font = `${FW} ${bh * 0.36}px ${FONT}`; g.textAlign = k ? 'right' : 'left'; g.textBaseline = 'middle';
       g.fillText(`${tm.e} ${tm.n}`, k ? x + bw - 14 : x + 14, y + bh / 2);
-      g.font = `800 ${bh * 0.62}px ${FONT}`; g.textAlign = k ? 'left' : 'right';
+      g.font = `${FW} ${bh * 0.62}px ${FONT}`; g.textAlign = k ? 'left' : 'right';
       g.lineWidth = 5; g.strokeStyle = tm.d; g.strokeText(String(T.s[k]), k ? x + 14 : x + bw - 14, y + bh / 2 + 2);
       g.fillText(String(T.s[k]), k ? x + 14 : x + bw - 14, y + bh / 2 + 2);
       g.textBaseline = 'alphabetic';
     });
     const vs = clamp(H * 0.065, 24, 40), vy = clamp(H * 0.1, 40, 62);
-    g.font = `800 ${vs}px ${FONT}`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#7a2e00'; g.strokeText('VS', W / 2, vy); g.fillStyle = '#ffd36b'; g.fillText('VS', W / 2, vy);
+    g.font = `${FW} ${vs}px ${FONT}`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#7a2e00'; g.strokeText('VS', W / 2, vy); g.fillStyle = '#ffd36b'; g.fillText('VS', W / 2, vy);
   }
 }
 
@@ -855,7 +855,7 @@ export class LavaTower extends Scene {
       g.fillStyle = '#2a1520'; this.rr(x0 - bs * 0.3, fy, LK * bs + bs * 0.6, bs * 0.5, 6); g.fill();
     }
     // thước đo chiều cao (mỗi 5 tầng)
-    g.font = `800 ${clamp(bs * 0.3, 11, 16)}px ${FONT}`; g.textAlign = 'right';
+    g.font = `${FW} ${clamp(bs * 0.3, 11, 16)}px ${FONT}`; g.textAlign = 'right';
     for (let r = Math.max(0, Math.floor(this.cam / 5) * 5); r < this.cam + 14; r += 5) {
       const y = this.sy(r, G); if (y < 20 || y > H) continue;
       g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x0 - bs * 1.4, y - 1, bs * 0.6, 2);
@@ -1161,7 +1161,7 @@ export class AwardShow extends Scene {
       g.fillStyle = c[2]; g.beginPath(); g.moveTo(x + bw, y); g.lineTo(x + bw + dep, y - dep); g.lineTo(x + bw + dep, base - dep); g.lineTo(x + bw, base); g.fill();
       const gr = g.createLinearGradient(x, 0, x + bw, 0); gr.addColorStop(0, c[1]); gr.addColorStop(0.5, c[0]); gr.addColorStop(1, c[1]);
       g.fillStyle = gr; g.fillRect(x, y, bw, h);
-      g.font = `800 ${Math.min(h * 0.6, bw * 0.55)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `${FW} ${Math.min(h * 0.6, bw * 0.55)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(String(r + 1), x + bw / 2, y + h * 0.5); g.textBaseline = 'alphabetic';
       if (!p) return;
       // nhân vật rơi xuống bục
@@ -1174,5 +1174,108 @@ export class AwardShow extends Scene {
       this.label(xs[r], ay - av * (r === 0 ? 1.95 : 1.45), p.name, { size: clamp(av * 0.42, 14, 26), maxW: bw * 1.1, border: c[2] });
       this.label(xs[r], y - dep - 2 + clamp(av * 0.38, 12, 22) * 0.1, `⭐ ${p.score}`, { size: clamp(av * 0.36, 12, 22), bg: 'rgba(20,10,40,.85)', c: '#ffe28a' });
     });
+  }
+}
+
+// =================== 🦄 ĐUA THÚ (cô 18/12, tiểu học): mỗi em 1 con thú chạy trên đường đua ===================
+// art: bg-race (đường đua dưới 55%), an-0..an-15 (thú chạy, quay phải, theo thứ tự AVATARS), race-carrot/race-flag/race-trophy
+const ANIMALS = ['🐱', '🐶', '🐼', '🦊', '🐸', '🐵', '🐧', '🐰', '🐯', '🦄', '🐙', '🐲', '🦖', '🐝', '🦉', '🐨'];
+export class AnimalRace extends Scene {
+  init() { this.ppl = []; this.cols = {}; this.pos = {}; this.prev = null; this.won = false; this.pops = [];
+    preloadArt(['bg-race', 'race-carrot', 'race-trophy', 'race-flag', ...ANIMALS.map((_, i) => 'an-' + i)]); }
+  // đường đua trong bg-race: từ 40% tới 88% chiều cao ảnh, vạch đích ở ~92% chiều ngang
+  geo() { const W = this.w, H = this.h, n = Math.max(1, this.ppl.length), im = art('bg-race');
+    let top = H * 0.47, bot = H * 0.95, fin = W * 0.9;
+    if (im) { const s = Math.max(W / im.naturalWidth, H / im.naturalHeight), h = im.naturalHeight * s, w = im.naturalWidth * s, oy = clamp(H - 0.88 * h, H - h, 0), ox = (W - w) / 2;
+      top = oy + 0.385 * h; bot = Math.min(H * 0.99, oy + 0.87 * h); fin = ox + 0.915 * w; }
+    const lane = (bot - top) / n, sz = clamp(lane * 0.95, 34, H * 0.22);
+    return { W, H, n, top, bot, lane, x0: W * 0.07, x1: fin - sz * 0.45, fin, sz, art: !!im }; }
+  update(list, goal) {
+    this.goal = goal; this.ppl = byJoin(list); this.cols = colorsOf(list);
+    if (!this.prev) { this.prev = {}; list.forEach(p => { this.prev[p.id] = p.score; this.pos[p.id] = p.score; }); return; }
+    const G = this.geo();
+    this.ppl.forEach((p, i) => {
+      const d = p.score - (this.prev[p.id] ?? p.score); this.prev[p.id] = p.score; if (this.pos[p.id] == null) this.pos[p.id] = p.score;
+      if (d > 0) { const x = lerp(G.x0, G.x1, p.score / goal), y = G.top + G.lane * (i + 0.5);
+        if (d >= 2) { this.pops.push({ x, y: y - G.sz * 0.9, t: this.t }); this.say(x, y - G.sz, '🥕 +2', '#ffb703', clamp(G.sz * 0.45, 18, 40)); this.sfx('magic'); }
+        if (p.score >= goal && !this.won) { this.won = true; this.fireworks(['#ffd60a', '#ff4d6d', '#4cc9f0', '#80ed99'], 8); this.confetti(['#ffd60a', '#ff4d6d', '#4cc9f0', '#80ed99', '#c77dff']); this.sfx('jackpot'); } }
+    });
+  }
+  step(dt) {
+    const G = this.geo();
+    this.ppl.forEach((p, i) => { const cur = this.pos[p.id] ?? 0, tgt = p.score, nx = cur + (tgt - cur) * Math.min(1, dt * 3.2); this.pos[p.id] = nx;
+      if (tgt - nx > 0.05 && Math.random() < 0.5) { const x = lerp(G.x0, G.x1, nx / this.goal), y = G.top + G.lane * (i + 0.5) + G.sz * 0.42;
+        this.parts.push({ x: x - G.sz * 0.35, y, vx: rnd(-90, -30), vy: rnd(-40, -5), g: 60, life: 0.6, age: 0, r: rnd(3, 7), c: 'rgba(180,140,90,.7)', kind: 'smoke', drag: 1, grow: 1.5, spin: 0 }); } });
+    this.pops = this.pops.filter(q => this.t - q.t < 1);
+  }
+  draw() {
+    const g = this.g, G = this.geo(), { W, H, top, lane, x0, x1, sz } = G;
+    if (!this.cover('bg-race', 0.88, H)) { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#9be7ff'); gr.addColorStop(0.45, '#bde0a5'); gr.addColorStop(0.46, '#d9b382'); gr.addColorStop(1, '#c49a6c'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+    // vạch đích + cột mốc
+    if (!G.art) { const fx = x1 + sz * 0.3; for (let r = 0, y = top; y < G.bot; r++, y += 10) for (let c = 0; c < 2; c++) { g.fillStyle = (r + c) % 2 ? '#222' : '#fff'; g.fillRect(fx + c * 10, y, 10, 10); } }
+    this.ppl.forEach((p, i) => {
+      const y = top + lane * (i + 0.5), k = (this.pos[p.id] ?? 0) / this.goal, x = lerp(x0, x1, k), run = (p.score - (this.pos[p.id] ?? 0)) > 0.05;
+      if (!G.art && i < G.n - 1) { g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 3; g.setLineDash([14, 12]); g.beginPath(); g.moveTo(0, y + lane / 2); g.lineTo(G.fin, y + lane / 2); g.stroke(); g.setLineDash([]); }
+      g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(x, y + sz * 0.45, sz * 0.4, sz * 0.09, 0, 0, 7); g.fill();
+      const ai = ANIMALS.indexOf(p.avatar), bob = run ? Math.abs(Math.sin(this.t * 14 + i)) * sz * 0.12 : Math.sin(this.t * 3 + i) * sz * 0.03;
+      (ai >= 0 && this.pic('an-' + ai, x, y + sz * 0.5 - bob, sz, { rot: run ? Math.sin(this.t * 14 + i) * 0.06 : 0 })) || this.drawSprite(p.avatar || '🙂', x, y - bob, sz * 0.8, { sx: -1 });
+      this.label(x - sz * 0.2, y + sz * 0.58, `${p.name} ${p.score}/${this.goal}`, { size: clamp(sz * 0.22, 11, 18), maxW: sz * 2.4, bg: p.score >= this.goal ? '#ffd23f' : 'rgba(255,255,255,.92)', border: this.cols[p.id] });
+      if (p.score >= this.goal) this.pic('race-trophy', x + sz * 0.45, y - sz * 0.25, sz * 0.55);
+    });
+    this.pops.forEach(q => { const k = (this.t - q.t); this.pic('race-carrot', q.x, q.y - k * 30, sz * 0.5, { alpha: 1 - k, rot: k * 2 }); });
+  }
+}
+
+// =================== 🍦 THÁP KEM (cô 18/12, tiểu học): đúng = thêm 1 viên kem, 3 sai liền = rơi 1 viên ===================
+// art: bg-cream, ic-cone, ic-s0..ic-s10 (vị kem), ic-cherry, ic-splat, ic-crown
+const FLAV = 10;
+const hashId = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+export const flavourOf = (pid, k) => { const h = hashId(pid); return (h + k * [3, 7, 9, 1][(h >>> 3) % 4] + ((k * k + (h >>> 5)) % 3)) % FLAV; };
+export class CreamShop extends Scene {
+  init() { this.ppl = []; this.cols = {}; this.prev = null; this.drops = []; this.falls = []; this.zoom = 1;
+    preloadArt(['bg-cream', 'ic-cone', 'ic-cherry', 'ic-splat', 'ic-crown', ...Array.from({ length: FLAV }, (_, i) => 'ic-s' + i)]); }
+  // bg-cream: quầy có 4 đế ở x = 20/40/60/80%, mặt đế ở y ≈ 81% ảnh → 4 em thì mỗi tháp đứng trên 1 đế
+  geo() { const W = this.w, H = this.h, n = Math.max(1, this.ppl.length), im = art('bg-cream');
+    let floor = H * 0.93, stand = null, col = Math.min(W * 0.9 / n, H * 0.45);
+    if (im) { const s = Math.max(W / im.naturalWidth, H / im.naturalHeight), h = im.naturalHeight * s, w = im.naturalWidth * s, oy = clamp(H - 0.95 * h, H - h, 0), ox = (W - w) / 2;
+      floor = oy + 0.815 * h; if (n === 4) { stand = [0.2, 0.4, 0.6, 0.8].map(f => ox + f * w); col = Math.min(col, 0.2 * w); } }
+    const max = Math.max(3, ...this.ppl.map(p => p.score)), base = clamp(col * 0.55, 40, 130), cone = base * 1.25, step = base * 0.58;
+    const need = cone * 0.92 + max * step + base * 1.3, z = Math.min(1, (floor - H * 0.06) / need);
+    return { W, H, n, col, floor, z, stand, base: base * z, cone: cone * z, step: step * z }; }
+  cx(i, G) { return G.stand ? G.stand[i] : G.W / 2 + (i - (G.n - 1) / 2) * G.col; }
+  topY(G, s) { return G.floor - G.cone * 0.92 - s * G.step; } // tâm viên kem thứ s
+  update(list) {
+    this.ppl = byJoin(list); this.cols = colorsOf(list);
+    if (!this.prev) { this.prev = {}; list.forEach(p => { this.prev[p.id] = p.score; }); return; }
+    const G = this.geo();
+    this.ppl.forEach((p, i) => {
+      const old = this.prev[p.id] ?? p.score; this.prev[p.id] = p.score;
+      for (let k = old; k < p.score; k++) this.drops.push({ pid: p.id, k, t: this.t + (k - old) * 0.15 });
+      if (p.score < old) for (let k = p.score; k < old; k++) { const x = this.cx(i, G); this.falls.push({ x, y: this.topY(G, k), f: flavourOf(p.id, k), t: this.t, dir: Math.random() < 0.5 ? -1 : 1 }); this.sfx('wrong'); }
+    });
+  }
+  step() { this.drops = this.drops.filter(d => this.t - d.t < 0.5); this.falls = this.falls.filter(f => this.t - f.t < 1.6); }
+  draw() {
+    const g = this.g, G = this.geo(), { W, H, floor, base, cone, step } = G;
+    if (!this.cover('bg-cream', 0.95, H)) { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#ffe3f1'); gr.addColorStop(1, '#c7f9e5'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+    const best = Math.max(0, ...this.ppl.map(p => p.score));
+    this.ppl.forEach((p, i) => {
+      const x = this.cx(i, G), wob = Math.sin(this.t * 2 + i) * Math.min(0.04, p.score * 0.004);
+      g.save(); g.translate(x, floor); g.rotate(wob);
+      this.pic('ic-cone', 0, 0, cone) || (g.fillStyle = '#e0a458', g.beginPath(), g.moveTo(-base * 0.4, -cone), g.lineTo(base * 0.4, -cone), g.lineTo(0, 0), g.fill());
+      for (let k = 0; k < p.score; k++) {
+        const d = this.drops.find(q => q.pid === p.id && q.k === k); let y = this.topY(G, k) - floor;
+        if (d) { const a = clamp((this.t - d.t) / 0.35, 0, 1); if (a <= 0) continue; y = lerp(-floor - base, y, easeOut(a)); }
+        this.pic('ic-s' + flavourOf(p.id, k), 0, y, base, { ay: 0.5 }) || (g.fillStyle = PAL[flavourOf(p.id, k) % PAL.length], g.beginPath(), g.arc(0, y, base * 0.45, 0, 7), g.fill());
+      }
+      const ty = this.topY(G, p.score) - floor;
+      if (p.score > 0) this.pic('ic-cherry', 0, ty + base * 0.2, base * 0.45);
+      if (p.score === best && best > 0) this.pic('ic-crown', 0, ty - base * 0.3 - Math.abs(Math.sin(this.t * 3)) * 6, base * 0.55);
+      g.restore();
+      this.label(x, floor + Math.min(G.stand ? base * 0.85 : 18, (H - floor) * 0.7), `${p.avatar} ${p.name} · ${p.score}`, { size: clamp(G.col * 0.09, 11, 18), maxW: G.col * 0.95, border: this.cols[p.id], bg: p.score === best && best ? '#ffe28a' : 'rgba(255,255,255,.94)' });
+    });
+    this.falls.forEach(f => { const k = this.t - f.t;
+      if (k < 0.7) this.pic('ic-s' + f.f, f.x + f.dir * k * 160, f.y + k * k * 900, base, { ay: 0.5, rot: f.dir * k * 6 });
+      else this.pic('ic-splat', f.x + f.dir * 110, floor + 6, base * 0.9, { alpha: 1 - (k - 0.7) / 0.9 }); });
   }
 }
