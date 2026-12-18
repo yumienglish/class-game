@@ -213,3 +213,14 @@ body.final30::after { content: ''; position: fixed; inset: 0; z-index: 60; point
 .sv2 .svq .msg { margin: 6px 0 0; padding: 6px 12px; }
 .sv2 .svhead { margin-bottom: 4px; }
 .duelhost #darena { min-height: 260px; }
+
+/* ---- màn "Correct!" trên điện thoại: tranh thay emoji (cô 18/12 'dễ hình dung') ---- */
+.hitfx .hfhit { position: relative; display: inline-flex; align-items: center; }
+.hitfx .hfhit .hfsk { height: 3.4rem; margin-right: -14px; animation: hfshoot .45s ease-in both; position: relative; z-index: 1; }
+.hitfx .hfhit .hfimg { animation: hfhurt .5s .35s both; }
+@keyframes hfshoot { 0% { transform: translateX(-90px) scale(.6); opacity: 0; } 70% { opacity: 1; } 100% { transform: translateX(0) scale(1); } }
+@keyframes hfhurt { 0%, 100% { transform: none; filter: none; } 30% { transform: translateX(10px) rotate(6deg); filter: brightness(1.6) saturate(.3); } 60% { transform: translateX(-6px) rotate(-4deg); } }
+.hitfx .hfpass { display: inline-flex; align-items: center; gap: 6px; font-size: 2.4rem; }
+.hitfx .hfpass .hfimg { height: 4.4rem; }
+.hitfx .hfav { height: 4.4rem; width: auto; }
+.hitfx span.hfav { font-size: 3.6rem; }

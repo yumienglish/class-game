@@ -1887,7 +1887,8 @@ function playerGame(pin) {
   async function bossHit() {
     phase = 'hit'; streak++;
     const crit = streak % 3 === 0, d = crit ? BOSS_HIT * 2 : BOSS_HIT, stage = $('#stage'), bi = bossInfo(game, playersOf(game));
-    stage.innerHTML = `<div class="hitfx ${crit ? 'crit' : ''}"><span>${bi && !bi.done ? bi.boss.e : '⚔️'}</span><b>⚔️ −${d}</b>${crit ? '<small>🔥 CRIT! 3 in a row</small>' : ''}</div>`;
+    const ki = Math.max(0, byJoin(playersOf(game)).findIndex(p => p.id === me)), skn = 'sk' + [1, 0, 3, 2][ki % 4];
+    stage.innerHTML = `<div class="hitfx ${crit ? 'crit' : ''}"><span class="hfhit"><img class="hfsk" src="${artUrl(skn)}" alt=""><img class="hfimg" src="${artUrl('boss' + Math.min(2, bi?.lvl || 0))}" alt="${bi && !bi.done ? bi.boss.e : '⚔️'}"></span><b>⚔️ −${d}</b>${crit ? '<small>🔥 CRIT! 3 in a row</small>' : ''}</div>`;
     sfx(crit ? 'magic' : 'hit');
     await changeScore(s => s + d);
     autoNext(stage, 750);
@@ -1895,7 +1896,7 @@ function playerGame(pin) {
   async function tugPull() {
     phase = 'hit'; streak++;
     const bonus = streak % 3 === 0, stage = $('#stage'), t = TEAMS[myInfo().team] || TEAMS[0];
-    stage.innerHTML = `<div class="hitfx pull" style="--tc:${t.c}"><span>💪🪢</span><b>PULL! +${bonus ? 2 : 1}</b>${bonus ? '<small>🔥 3 in a row: extra pull!</small>' : ''}</div>`;
+    stage.innerHTML = `<div class="hitfx pull" style="--tc:${t.c}"><span><img class="hfimg" src="${artUrl(myInfo().team === 1 ? 'tb0' : 'tr0')}" alt="💪"></span><b>PULL! +${bonus ? 2 : 1}</b>${bonus ? '<small>🔥 3 in a row: extra pull!</small>' : ''}</div>`;
     sfx('hit');
     await changeScore(s => s + (bonus ? 2 : 1));
     autoNext(stage, 650);
@@ -2107,7 +2108,7 @@ function playerGame(pin) {
     phase = 'hit'; streak++;
     const bonus = streak % 3 === 0, n = (bonus ? 2 * DEF.COIN : DEF.COIN) * multOf(), stage = $('#stage');
     eco.cash += n; ecoSave(); ecoRender();
-    stage.innerHTML = `<div class="hitfx"><span>🪙</span><b>+${n} coins!</b><small>${bonus ? '🔥 3 in a row! · ' : ''}🔨 Build to stop the monsters</small></div>`;
+    stage.innerHTML = `<div class="hitfx coin"><span><img class="hfimg" src="${artUrl('ui-coins')}" alt="🪙"></span><b>+${n} coins!</b><small>${bonus ? '🔥 3 in a row! · ' : ''}🔨 Build to stop the monsters</small></div>`;
     sfx('coin'); changeScore(s => s + n); autoNext(stage, 650);
   }
   async function lavaBuild() {
@@ -2175,7 +2176,7 @@ function playerGame(pin) {
         if (game.land?.c?.[i]?.o === me) {
           left--; sfx('coin');
           if (left > 0) return pick('🚩 Got it! One more:');
-          stage.innerHTML = '<div class="hitfx land"><span>🚩</span><b>Square taken!</b></div>';
+          stage.innerHTML = `<div class="hitfx land"><span><img class="hfimg" src="${artUrl('lava-flag')}" alt="🚩"></span><b>Square taken!</b></div>`;
           return autoNext(stage, 500);
         }
         pick('😮 Someone was faster!');
@@ -2188,7 +2189,7 @@ function playerGame(pin) {
     if (!(B?.state === 'live' && B.holder === me)) {
       phase = 'hit';
       const ghost = !isAlive(myInfo());
-      stage.innerHTML = `<div class="hitfx coin"><span>${ghost ? `<img class="hfimg" src="${artUrl('ghost')}" alt="👻">` : '🪙'}</span><b>+10</b>${ghost ? '<small>Ghost points 👻</small>' : ''}</div>`;
+      stage.innerHTML = `<div class="hitfx coin"><span>${ghost ? `<img class="hfimg" src="${artUrl('ghost')}" alt="👻">` : `<img class="hfimg" src="${artUrl('ui-coins')}" alt="🪙">`}</span><b>+10</b>${ghost ? '<small>Ghost points 👻</small>' : ''}</div>`;
       sfx('coin');
       await changeScore(s => s + 10);
       return autoNext(stage, 600);
@@ -2206,7 +2207,7 @@ function playerGame(pin) {
       await api.update(MY, { pass: { n: B.n, to: id } });
       sfx('swap');
       const t = playersOf(game).find(p => p.id === id);
-      stage.innerHTML = `<div class="hitfx pass"><span>💣➡️${t ? t.avatar : ''}</span><b>${t ? esc(t.name) : ''}</b><small>Phew! +15</small></div>`;
+      stage.innerHTML = `<div class="hitfx pass"><span class="hfpass"><img class="hfimg" src="${artUrl('bomb')}" alt="💣">➡️${t ? avImg(t.avatar, 'hfav') : ''}</span><b>${t ? esc(t.name) : ''}</b><small>Phew! +15</small></div>`;
       autoNext(stage, 900);
     };
     if (opts.length === 1) return send(opts[0].id);
