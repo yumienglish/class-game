@@ -1,7 +1,7 @@
 import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, flavourOf, artUrl } from './scenes2d.js?v=23';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, DuelArena, flavourOf, artUrl } from './scenes2d.js?v=25';
 import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=4';
 import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, STARTER } from './eco.js?v=7';
 
@@ -1120,6 +1120,7 @@ function hostGame(pin) {
       return `<div class="dside ${dec === id ? 'won' : dec ? 'lost' : ''} ${st}"><span class="dav">${p.avatar}</span><b>${esc(p.name)}</b><i>${'●'.repeat(Math.min(DU_WIN, w[id] || 0))}${'○'.repeat(Math.max(0, DU_WIN - (w[id] || 0)))}</i><em>${mark}</em></div>`;
     };
     if ($('#dstage')) $('#dstage').textContent = D ? `${duStage(left)} · ${left} players` : '⚔️ Get ready…';
+    if ($('#darena')) sceneOf($('#darena'), DuelArena, { reserve: 300, minH: 260, maxH: 560 })?.update(list, D ? { pairs: prs, w, need: DU_WIN, res, state: R?.state || '', n: R?.n || 0, dec: prs.map(pr => duWinner(D, pr, list)), fans: list.filter(p => D.out?.[p.id]).map(p => p.id) } : null);
     if ($('#dmatches')) $('#dmatches').innerHTML = prs.map(([a, b]) => b ? `<div class="dmatch ${prs.length === 1 ? 'final' : ''}">${side(a)}<div class="dvs">VS</div>${side(b)}</div>` : `<div class="dmatch bye">${side(a)}<div class="dvs">BYE ✅</div></div>`).join('');
     const fans = list.filter(p => D?.out?.[p.id]);
     if ($('#dfans')) $('#dfans').innerHTML = fans.length ? `👀 Fans: ${fans.map(p => p.avatar + ' ' + esc(p.name)).join(' · ')}` : '';
@@ -1302,7 +1303,7 @@ function hostGame(pin) {
             : md === 'boss' ? '<div id="boss" class="scene"></div><div class="sub">Right answer = hit the boss ⚔️ · 3 in a row = CRIT · Wrong = the boss heals 💚</div>'
             : md === 'bomb' ? '<div id="bomb" class="scene"></div><div class="sub">Got the 💣? Answer right to pass it! Nobody knows when it goes BOOM…</div>'
             : md === 'tug' ? '<div id="tug" class="scene"></div><div class="sub">Pull the 🚩 past your team’s line to win!</div>'
-            : md === 'duel' ? '<div class="duelhost"><div id="dstage" class="dstage"></div><div class="duelgrid"><div id="svq" class="svq"></div><div><div id="dmatches" class="dmatches"></div><div id="dfans" class="dfans"></div></div></div></div>'
+            : md === 'duel' ? '<div class="duelhost"><div id="dstage" class="dstage"></div><div class="duelgrid"><div id="svq" class="svq"></div><div id="darena" class="scene"></div></div></div>'
             : md === 'king' ? '<div id="king" class="scene"></div><div class="sub">Right answer = hit the King ⚔️ · Last hit takes the crown 👑 · The King gets +3 every second</div>'
             : md === 'fish' ? '<div id="fish" class="scene"></div><div class="sub">Right answer = cast your rod 🎣 · Biggest total weight wins · 🌟 FRENZY = ×2</div>'
             : md === 'animal' ? `<div id="arace" class="scene"></div><div class="sub">Right answer = run 1 step · 3 in a row = 🥕 +2 · First to <b>${GOAL}</b> wins!</div>`

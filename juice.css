@@ -212,3 +212,4 @@ body.final30::after { content: ''; position: fixed; inset: 0; z-index: 60; point
 .sv2 .svq .ans { min-height: 52px; padding: 8px 10px; font-size: 1.05rem; }
 .sv2 .svq .msg { margin: 6px 0 0; padding: 6px 12px; }
 .sv2 .svhead { margin-bottom: 4px; }
+.duelhost #darena { min-height: 260px; }

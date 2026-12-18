@@ -2068,3 +2068,70 @@ export class SurvivalStage extends Scene {
       this.label(W / 2, H * 0.14, `👑 LAST ONE STANDING: ${L.p.name}!`, { size: clamp(H * 0.065, 18, 40), bg: '#ffd54a', c: '#5b3400', border: '#fff' }); } }
   }
 }
+
+// =================== ⚔️ DUEL (C, cô 18/12): mỗi cặp = 2 con vật đối mặt trong đấu trường, thắng lao tới chém, thua bị đẩy lùi ===================
+// info = { pairs: [[a,b|null]], w: {id: số hiệp thắng}, need, res: {id: win|lose|match|out|tie}, state, n, dec: {cặp: id thắng}, fans: [id] }
+export class DuelArena extends Scene {
+  init() { this.ppl = {}; this.info = null; this.seen = ''; this.act = {}; preloadArt(['ghost', 'trophy', 'crown', ...ANIMALS.map((_, i) => 'an-' + i)]); }
+  cellsOf(n, fanH) {
+    const W = this.w, H = this.h - fanH - (fanH ? 6 : 0), c = n <= 3 ? 1 : n <= 8 ? 2 : 3, r = Math.ceil(Math.max(1, n) / c), gap = 8;
+    const w = (W - gap * (c - 1)) / c, h = Math.min((H - gap * (r - 1)) / r, w * 0.75);
+    return i => ({ x: (i % c) * (w + gap), y: Math.floor(i / c) * (h + gap), w, h });
+  }
+  update(list, info) {
+    this.ppl = Object.fromEntries(list.map(p => [p.id, p])); this.info = info;
+    const key = info ? info.n + info.state : '';
+    if (key === this.seen) return; const first = !this.seen; this.seen = key;
+    if (first || !info || info.state !== 'reveal') return;
+    Object.entries(info.res || {}).forEach(([id, r]) => { this.act[id] = { r, t: this.t }; });
+    if (Object.values(info.res || {}).includes('match')) this.sfx('jackpot');
+  }
+  fighter(p, x, y, sz, face, a, opp) {
+    const g = this.g, ai = ANIMALS.indexOf(p.avatar), k = a ? this.t - a.t : 9; let dx = 0, rot = 0, tint = 0, lift = Math.abs(Math.sin(this.t * 3 + x)) * sz * 0.03;
+    if (a && ['win', 'match'].includes(a.r) && k < 0.9) { const u = k < 0.25 ? k / 0.25 : k < 0.5 ? 1 : 1 - (k - 0.5) / 0.4; dx = face * u * sz * 0.55; rot = face * u * 0.25; }
+    if (a && ['lose', 'out'].includes(a.r) && k < 1.1) { const u = k < 0.25 ? 0 : k < 0.45 ? (k - 0.25) / 0.2 : 1 - (k - 0.45) / 0.65; dx = -face * u * sz * 0.4; rot = -face * u * 0.35; tint = k > 0.25 && k < 0.8 ? 0.55 : 0; }
+    if (a && a.r === 'tie' && k < 0.7) { dx = face * Math.sin((k / 0.7) * Math.PI) * sz * 0.3; }
+    if (a && a.r === 'match' && k > 0.9 && k < 2.2) lift = Math.abs(Math.sin((k - 0.9) * 9)) * sz * 0.25;
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(x + dx, y, sz * 0.36, sz * 0.07, 0, 0, 7); g.fill();
+    g.globalAlpha = p.online === false ? 0.45 : 1;
+    (ai >= 0 && this.pic('an-' + ai, x + dx, y - lift, sz, { flip: face < 0, rot, tint: '#ff2d2d', tintA: tint })) || this.drawSprite(p.avatar || '🙂', x + dx, y - lift - sz * 0.45, sz * 0.8);
+    g.globalAlpha = 1;
+    if (a && ['lose', 'out'].includes(a.r) && k > 0.25 && k < 1.6) for (let s = 0; s < 3; s++) { const ang = this.t * 6 + s * 2.1; g.fillStyle = '#ffe066'; this.star(x + dx + Math.cos(ang) * sz * 0.28, y - sz * 1.02 + Math.sin(ang) * sz * 0.07, sz * 0.07, ang); }
+    return dx;
+  }
+  draw() {
+    const g = this.g, W = this.w, H = this.h, I = this.info; if (!I) return;
+    const fans = (I.fans || []).map(id => this.ppl[id]).filter(Boolean), fanH = fans.length ? clamp(H * 0.17, 44, 80) : 0, prs = I.pairs || [], cell = this.cellsOf(prs.length, fanH), final = prs.length === 1 && prs[0][1];
+    prs.forEach(([a, b], i) => {
+      const c = cell(i), A = this.ppl[a], B = b ? this.ppl[b] : null, dec = I.dec?.[i] || null;
+      // khung cặp đấu
+      g.fillStyle = final ? 'rgba(80,40,0,.55)' : 'rgba(40,20,10,.45)'; this.rr(c.x, c.y, c.w, c.h, 16); g.fill();
+      g.lineWidth = final ? 5 : 3; g.strokeStyle = final ? '#ffd23f' : 'rgba(255,226,138,.6)'; g.stroke();
+      const sz = Math.min(c.h * 0.52, c.w * 0.27), fy = c.y + c.h * 0.8;
+      if (final) this.label(c.x + c.w / 2, c.y + clamp(c.h * 0.07, 14, 26), '🏆 FINAL', { size: clamp(c.h * 0.07, 14, 28), bg: '#ffd23f', c: '#5b3400', border: '#fff' });
+      if (!B) { if (A) { this.fighter(A, c.x + c.w / 2, fy, sz, 1, null); this.label(c.x + c.w / 2, fy + clamp(sz * 0.14, 9, 16), `${A.name} · BYE ✅`, { size: clamp(sz * 0.17, 10, 18), maxW: c.w * 0.9 }); } return; }
+      const lx = c.x + c.w * 0.27, rx = c.x + c.w * 0.73;
+      [[A, a, lx, 1, B], [B, b, rx, -1, A]].forEach(([p, id, x, face]) => {
+        if (!p) return; const lostM = dec && dec !== id;
+        g.globalAlpha = lostM ? 0.45 : 1; this.fighter(p, x, fy, sz, face, this.act[id]); g.globalAlpha = 1;
+        // chấm thắng hiệp
+        const need = I.need || 2, wn = (I.w || {})[id] || 0, pr = clamp(sz * 0.08, 4, 10);
+        for (let k = 0; k < need; k++) { g.beginPath(); g.arc(x + (k - (need - 1) / 2) * pr * 2.8, fy - sz * 1.12, pr, 0, 7); g.fillStyle = k < wn ? '#ffd23f' : 'rgba(255,255,255,.25)'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); }
+        if (I.state === 'q') { const done = p.ans && p.ans.n === I.n, bx = x + face * sz * 0.42, by = fy - sz * 0.85, r = clamp(sz * 0.15, 8, 18);
+          g.fillStyle = done ? '#22c55e' : 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(bx, by, r, 0, 7); g.fill(); this.emoji(done ? '🔒' : '⏳', bx, by + 1, r * 1.05); }
+        if (dec === id) this.pic('crown', x, fy - sz * 1.2 - Math.abs(Math.sin(this.t * 3)) * 4, sz * 0.32);
+        this.label(x, fy + clamp(sz * 0.14, 9, 16), p.name, { size: clamp(sz * 0.17, 10, 18), maxW: c.w * 0.44, bg: dec === id ? '#ffe28a' : 'rgba(255,255,255,.95)' });
+      });
+      // VS + tia chạm kiếm khi lộ đáp án
+      const mx = c.x + c.w / 2, my = fy - sz * 0.5, hit = [a, b].map(id => this.act[id]).find(x => x && this.t - x.t < 0.5 && x.r !== 'out' && x.r !== 'lose');
+      if (hit) { const k = (this.t - hit.t) / 0.5; g.save(); g.translate(mx, my); g.rotate(k * 2); g.fillStyle = `rgba(255,240,150,${1 - k})`; this.star(0, 0, sz * (0.3 + k * 0.4), 0, 8, 0.35); g.restore(); }
+      this.label(mx, my, 'VS', { size: clamp(sz * 0.22, 12, 30), bg: '#e11d48', c: '#fff', border: '#ffe28a' });
+    });
+    if (fans.length) { // khán đài: các bạn đã bị loại cổ vũ
+      const y = H - fanH * 0.15, s = Math.min(fanH * 0.7, (W * 0.8) / fans.length);
+      this.label(clamp(W * 0.06, 40, 70), H - fanH * 0.55, '👀 Fans', { size: clamp(fanH * 0.24, 11, 18), bg: 'rgba(20,10,40,.85)', c: '#ffe28a' });
+      fans.forEach((p, i) => { const x = W * 0.16 + (i + 0.5) * ((W * 0.82) / fans.length), ai = ANIMALS.indexOf(p.avatar), j = Math.abs(Math.sin(this.t * 4 + i * 1.7)) * s * 0.15;
+        (ai >= 0 && this.pic('an-' + ai, x, y - j, s)) || this.emoji(p.avatar, x, y - s * 0.4 - j, s * 0.7); });
+    }
+  }
+}
