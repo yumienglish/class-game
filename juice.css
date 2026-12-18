@@ -161,3 +161,7 @@ body.final30::after { content: ''; position: fixed; inset: 0; z-index: 60; point
 @media (max-width: 420px) { .jrules .jr { width: 92px; } .jrules .jr b { font-size: .82rem; } }
 /* sảnh chờ dài hơn (bãi biển + luật) → nút Start luôn nổi ở đáy màn hình */
 .card > #start { position: sticky; bottom: 12px; z-index: 6; }
+/* C3: boss đang gồng – dòng nhắc trên thanh boss của điện thoại */
+.pstrip { flex-wrap: wrap; }
+.pstrip .bch { flex-basis: 100%; text-align: center; padding: 4px 8px; border-radius: 12px; background: #7f1d1d; color: #fff; font-weight: 800; animation: pulse 1s infinite; }
+.pstrip .bch b { color: #ffe066; }

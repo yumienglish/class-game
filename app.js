@@ -1,7 +1,7 @@
 import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, flavourOf, artUrl } from './scenes2d.js?v=17';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, flavourOf, artUrl } from './scenes2d.js?v=18';
 import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=3';
 import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, STARTER } from './eco.js?v=7';
 
@@ -113,7 +113,7 @@ function bossInfo(game, list) {
   if (!hps.length) return null;
   const D = list.reduce((s, p) => s + p.score - BOSS_HEAL * p.wrong, 0);
   const lvl = B.lvl || 0, done = lvl >= hps.length, max = hps[Math.min(lvl, hps.length - 1)];
-  const hp = done ? 0 : Math.max(0, Math.min(max, max - (D - (B.base || 0))));
+  const hp = done ? 0 : Math.max(0, Math.min(max, max - (D + (B.x || 0) - (B.base || 0)))); // x = sát thương thêm (choáng) / máu hồi (đập) từ đòn gồng
   return { lvl, max, hp, done, n: hps.length, boss: BOSSES[Math.min(lvl, BOSSES.length - 1)] };
 }
 // ---- 💣 Bom: giờ nổ bí mật, chỉ máy giáo viên ghi games/x/bomb ----
@@ -416,7 +416,8 @@ function sceneOf(el, Cls, opt = {}) {
 }
 function renderBoss(el, game, list) {
   const bi = bossInfo(game, list); if (!bi) return;
-  sceneOf(el, BossFight)?.update({ ...bi, e: bi.done ? '🏆' : bi.boss.e, name: bi.boss.name }, list);
+  const ch = game.boss?.ch || null, got = ch?.st === 'on' ? list.reduce((s, p) => s + (p.right || 0), 0) - ch.from : 0;
+  sceneOf(el, BossFight)?.update({ ...bi, e: bi.done ? '🏆' : bi.boss.e, name: bi.boss.name, ch, got }, list);
 }
 function renderBomb(el, game, list) { sceneOf(el, BombParty)?.update(list, game.bomb, game.result); }
 function renderTug(el, game, list) { sceneOf(el, TugWar)?.update(list, tugInfo(game, list), game.result); }
@@ -860,10 +861,29 @@ function hostGame(pin) {
   }
 
   // ----- 🐙 Boss: hết máu → boss tiếp theo; boss cuối → thắng -----
+  // C3 (cô 18/12): boss gồng đòn ~mỗi 1 phút – cả lớp đúng đủ N câu trong 20 s = boss choáng (−12% máu), không đủ = boss đập (hồi 8%)
+  function bossCharge(bi, list) {
+    const B = game.boss, C = B.ch || null, now = api.now(), all = list.reduce((s, p) => s + (p.right || 0), 0);
+    if (!C || C.st === 'done') {
+      if (now < (C ? C.next : game.startedAt + 40000) || game.endsAt - now < 35000) return;
+      const n = list.filter(p => p.online).length || list.length;
+      bossBusy = true; sfx('robbed');
+      api.update(P, { 'boss/ch': { st: 'on', from: all, need: Math.max(3, Math.min(8, Math.round(n * 1.5))), until: now + 20000 } }).catch(console.error).finally(() => { bossBusy = false; });
+      return;
+    }
+    const got = all - C.from;
+    if (got < C.need && now < C.until) return;
+    const ok = got >= C.need, amt = Math.max(10, Math.round((bi.max * (ok ? 0.12 : 0.08)) / 5) * 5);
+    bossBusy = true;
+    api.update(P, { 'boss/x': (B.x || 0) + (ok ? amt : -amt), 'boss/ch': { st: 'done', ok, amt, at: now, next: now + 55000 + Math.random() * 20000 } })
+      .then(() => api.push(`${P}/events`, { t: now, text: ok ? `⭐ Blocked! ${bi.boss.name} is STUNNED! −${amt} HP` : `💥 ${bi.boss.name} SMASHED you! It healed +${amt}`, kind: ok ? 'big' : 'lose' }))
+      .catch(console.error).finally(() => { bossBusy = false; });
+  }
   function bossTick() {
     if (bossBusy || ending) return;
-    const bi = bossInfo(game, playersOf(game));
-    if (!bi || bi.done || bi.hp > 0) return;
+    const list = playersOf(game), bi = bossInfo(game, list);
+    if (!bi || bi.done) return;
+    if (bi.hp > 0) return bossCharge(bi, list);
     bossBusy = true;
     const last = bi.lvl + 1 >= bi.n;
     const u = { 'boss/lvl': bi.lvl + 1, 'boss/base': (game.boss.base || 0) + bi.max };
@@ -2180,6 +2200,8 @@ function playerGame(pin) {
       if (bossLvlSeen !== null && bi.lvl > bossLvlSeen) { toast(`🎉 ${BOSSES[bossLvlSeen].e} ${BOSSES[bossLvlSeen].name} is defeated!`); sfx('jackpot'); }
       bossLvlSeen = bi.lvl;
       h = `<span class="sbm">${bi.done ? '🏆' : bi.boss.e}</span><div class="shp"><div class="${bi.hp < bi.max * 0.3 ? 'low' : ''}" style="width:${bi.max ? (bi.hp / bi.max) * 100 : 0}%"></div></div><b>${bi.done ? 'Victory!' : `❤️ ${bi.hp}`}</b><small>${bi.done ? '' : `Boss ${bi.lvl + 1}/${bi.n}`}</small>`;
+      const ch = game.boss?.ch; // C3: boss đang gồng → nhắc cả lớp trả lời đúng
+      if (ch?.st === 'on' && !bi.done) { const got = list.reduce((s, p) => s + (p.right || 0), 0) - ch.from; h += `<div class="bch">⚠️ The boss is charging! Answer right together: <b>${Math.min(got, ch.need)}/${ch.need}</b></div>`; }
     } else if (md === 'bomb') {
       // 💣 hàng nhân vật: ai đang ôm bom (bom lắc + đèn đỏ), ai đã thành 👻
       const B = game.bomb, live = B?.state === 'live', boom = B?.state === 'boom', h0 = B && list.find(p => p.id === (boom ? B.victim : B.holder));

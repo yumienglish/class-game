@@ -32,7 +32,8 @@ export class Scene {
     this.resize();
     const loop = now => {
       if (!this.cv.isConnected) { this.ro.disconnect(); return; }
-      const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; this.t += dt;
+      const rdt = Math.min(0.05, (now - this.last) / 1000), dt = rdt * (this.slowT > 0 ? 0.3 : 1); this.last = now; this.t += dt; // slowT = chuyển động chậm (đòn kết liễu)
+      if (this.slowT > 0) this.slowT -= rdt;
       this.step(dt); this.stepFx(dt); this.frame();
       requestAnimationFrame(loop);
     };
@@ -238,9 +239,30 @@ export class BossFight extends Scene {
         this.banner = { t: 0, a: `BOSS ${info.lvl + 1}/${info.n}`, b: info.name };
         this.hpShow = this.hpLag = info.hp;
       }
-    } else if (this.boss && info.lvl !== this.boss.lvl) this.kill(info);
+    } else if (this.boss && info.lvl !== this.boss.lvl) { // đòn kết liễu: ai vừa tăng điểm
+      const hit = (this.prev && list.find(p => p.score > (this.prev[p.id]?.[0] ?? p.score))) || (this.lastHit && this.t - this.lastHit.t < 4 ? this.lastHit.p : null);
+      this.kill(info, hit);
+    }
     if (this.next && !this.next.done) this.next.info = info;
     this.hpT = info.hp;
+    // C3: đòn gồng – kết quả (choáng / đập) chỉ chạy hiệu ứng 1 lần
+    this.ch = info.ch; this.chGot = info.got || 0;
+    const C = info.ch;
+    if (!this.chInit) { this.chInit = true; this.chSeen = C?.st === 'done' ? C.at : null; } // mở trang giữa chừng: không chạy lại hiệu ứng cũ
+    if (C?.st === 'done' && this.chSeen !== C.at) {
+      this.chSeen = C.at;
+      if (this.boss) {
+        const G = this.geo();
+        if (C.ok) { this.stunT = this.t; this.boss.hit = 1; this.flash = 0.7; this.flashC = '255,240,150'; this.shake(14, 0.5);
+          this.burst(G.bx, G.by - G.bh * 0.3, 40, { kind: 'star', c: ['#ffe066', '#fff', '#ffb020'], v0: 120, v1: 360, g: 200, r0: 5, r1: 10 });
+          this.say(G.bx, G.by - G.bh * 0.55, 'STUNNED!', '#ffe066', clamp(G.W * 0.06, 40, 80), { life: 1.8, stroke: '#7a2e00', star: 'rgba(255,170,30,.9)' });
+          this.say(G.bx, G.by - G.bh * 0.2, `−${C.amt}`, '#fff', clamp(G.W * 0.045, 30, 60), { life: 1.6, stroke: '#7a1020' }); this.sfx('jackpot');
+        } else { this.boss.lunge = 1; this.boss.laugh = 1; this.flash = 0.8; this.flashC = '255,60,60'; this.shake(30, 0.8);
+          this.burst(G.W * 0.3, G.floor, 50, { ang: -Math.PI / 2, spread: 1.5, v0: 100, v1: 300, g: 300, kind: 'smoke', c: 'rgba(230,200,160,.75)', r0: 10, r1: 20, grow: 1.4, drag: 1.5, jx: G.W * 0.25 });
+          this.say(G.W * 0.32, G.H * 0.38, 'SMASH!', '#ff6b6b', clamp(G.W * 0.07, 46, 90), { life: 1.6, stroke: '#3b0a0a' });
+          this.say(G.bx, G.by - G.bh * 0.42, `+${C.amt}`, '#86efac', clamp(G.W * 0.045, 30, 60), { life: 1.6, stroke: '#14532d' }); this.sfx('boom'); }
+      }
+    }
     if (this.prev && this.boss) list.forEach(p => {
       const [s0, w0] = this.prev[p.id] || [p.score, p.wrong];
       if (p.score > s0) this.fire(p, p.score - s0);
@@ -250,8 +272,10 @@ export class BossFight extends Scene {
     if (!this.shots.length) this.hpShow = this.boss ? info.hp : this.hpShow;
     else this.hpShow = Math.min(this.max, info.hp + pending);
   }
-  kill(info) {
+  kill(info, hitter) {
     const G = this.geo();
+    this.slowT = 1.3; // C3: quay chậm đòn kết liễu + tên em đánh trúng
+    if (hitter) this.say(G.W / 2, G.H * 0.62, `⚔ FINAL BLOW: ${hitter.name}`, '#fff', clamp(G.W * 0.045, 28, 56), { life: 2.6, rise: 14, stroke: '#3b0a6b', star: 'rgba(124,58,237,.9)' });
     this.dying = { ...this.boss, t: 0 }; this.boss = null; this.shots = []; this.banner = null;
     this.flash = 1; this.flashC = '255,255,255'; this.shake(26, 1);
     this.burst(G.bx, G.by, 160, { v0: 140, v1: 620, g: 160, l0: 0.7, l1: 1.6, r0: 3, r1: 9, c: ['#fff6a8', '#ffb347', '#ff6b35', '#ffffff', '#7dd3fc'], drag: 0.8 });
@@ -266,7 +290,7 @@ export class BossFight extends Scene {
   fire(p, d) {
     const G = this.geo(), i = Math.max(0, this.list.findIndex(x => x.id === p.id)), pos = this.heroPos(i, this.list.length), k = knightOf(i), h = G.kh * pos.s;
     const crit = d > 10;
-    this.ks(p.id).atk = 1;
+    this.ks(p.id).atk = 1; this.lastHit = { p, t: this.t };
     this.shots.push({ x0: pos.x + h * 0.5, y0: pos.y - h * 0.48, x1: G.bx + rnd(-G.bh * 0.18, G.bh * 0.05), y1: G.by + rnd(-G.bh * 0.15, G.bh * 0.15),
       t: -0.14, dur: crit ? 0.5 : 0.42, d, crit, k, arc: rnd(0.04, 0.12), x: pos.x, y: pos.y - h * 0.5, a: 0 });
     if (crit) { this.say(pos.x, pos.y - h * 1.15, 'CRIT!', '#ffd36b', clamp(G.kh * 0.28, 26, 46), { stroke: '#9a3412', life: 1 }); this.sfx('magic'); }
@@ -463,6 +487,7 @@ export class BossFight extends Scene {
     g.lineWidth = 4; g.strokeStyle = '#ffd36b'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
   }
   over() {
+    this.chargeUi();
     const b = this.banner; if (!b) return;
     const g = this.g, W = this.w, H = this.h, k = b.t / 2.2, a = k < 0.15 ? k / 0.15 : k > 0.8 ? (1 - k) / 0.2 : 1;
     const y = H * 0.45, bh = clamp(H * 0.22, 90, 150), slide = (1 - easeOut(Math.min(1, b.t / 0.35))) * W;
@@ -476,6 +501,29 @@ export class BossFight extends Scene {
     g.textBaseline = 'alphabetic'; g.globalAlpha = 1;
   }
 }
+
+// C3: boss đang gồng (bảng đỏ + thanh tiến độ + đồng hồ, boss phát sáng đỏ) / đang choáng (sao quay trên đầu)
+BossFight.prototype.chargeUi = function () {
+  const g = this.g, W = this.w, H = this.h, G = this.geo(), C = this.ch;
+  if (this.boss && this.stunT != null && this.t - this.stunT < 3) {
+    for (let k = 0; k < 5; k++) { const a = this.t * 4 + (k * Math.PI * 2) / 5; g.fillStyle = '#ffe066'; g.strokeStyle = '#7a2e00'; g.lineWidth = 2; this.star(G.bx + Math.cos(a) * G.bh * 0.32, G.by - G.bh * 0.5 + Math.sin(a) * G.bh * 0.07, G.bh * 0.05, a); g.stroke(); }
+  }
+  if (!this.boss || C?.st !== 'on') return;
+  const now = this.now(), left = Math.max(0, C.until - now), pulse = 0.5 + 0.5 * Math.sin(this.t * 8);
+  g.save(); g.globalCompositeOperation = 'lighter';
+  const gl = g.createRadialGradient(G.bx, G.by, G.bh * 0.1, G.bx, G.by, G.bh * 0.75); gl.addColorStop(0, `rgba(255,40,40,${0.25 + pulse * 0.25})`); gl.addColorStop(1, 'rgba(255,40,40,0)');
+  g.fillStyle = gl; g.beginPath(); g.arc(G.bx, G.by, G.bh * 0.75, 0, 7); g.fill(); g.restore();
+  const pw = clamp(W * 0.5, 320, 620), ph = clamp(H * 0.2, 80, 120), px = W / 2 - pw / 2, py = H * 0.2;
+  g.fillStyle = 'rgba(60,8,12,.9)'; this.rr(px, py, pw, ph, 18); g.fill(); g.lineWidth = 4; g.strokeStyle = `rgba(255,${80 + pulse * 120},80,1)`; g.stroke();
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${FW} ${ph * 0.26}px ${FONT}`; g.fillStyle = '#ffd36b';
+  g.fillText('⚠ BOSS IS CHARGING! ⚠', W / 2, py + ph * 0.24);
+  g.font = `${FW} ${ph * 0.19}px ${FONT}`; g.fillStyle = '#fff'; g.fillText(`Answer right together to block: ${Math.min(this.chGot, C.need)}/${C.need}`, W / 2, py + ph * 0.52);
+  const bw = pw * 0.8, bx = W / 2 - bw / 2, by = py + ph * 0.72, bhh = ph * 0.14;
+  g.fillStyle = 'rgba(255,255,255,.18)'; this.rr(bx, by, bw, bhh, bhh / 2); g.fill();
+  g.fillStyle = '#4ade80'; this.rr(bx, by, Math.max(bhh, bw * Math.min(1, this.chGot / C.need)), bhh, bhh / 2); g.fill();
+  g.fillStyle = '#f87171'; g.fillRect(bx, by + bhh + 4, bw * (left / 20000), 3);
+  g.textBaseline = 'alphabetic';
+};
 
 // =================== 💣 BOM: tiệc đêm, các em ngồi vòng tròn, bom bay qua lại ===================
 export class BombParty extends Scene {
