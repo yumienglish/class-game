@@ -2,7 +2,7 @@ import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
 import { SeaRace } from './race2d.js?v=2';
 import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, flavourOf, artUrl } from './scenes2d.js?v=16';
-import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml } from './juice.js?v=1';
+import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=2';
 import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, STARTER } from './eco.js?v=7';
 
 const $app = document.getElementById('app');
@@ -1200,6 +1200,7 @@ function hostGame(pin) {
           <div class="pin">${fmtPin(pin)}</div>
           <div class="linkrow"><code id="link">${esc(joinUrl(pin))}</code><button id="copy" class="ghost small">📋 Copy</button></div>
           <div class="modebadge">${MODES[modeOf()]}</div> <a class="howto" href="guide.html#${{ defend: 7, shop: 12 }[modeOf()] || 1}" target="_blank" title="Rules + how to play (slides)">❓ How to play</a>
+          ${rulesHtml(modeOf(), 'lob')}
           ${game.review ? `<div class="modebadge rv">🔁 Review round: missed words only (${toArr(game.reviewAll).length})</div>` : ''}
           <div class="sub">${game.deck ? `📚 ${game.qcount} questions · ${game.types.map(t => QTYPES[t]?.split(' ')[0] || '').join(' ')}` : `${game.qcount || game.questions?.length || 0} questions`} · ${Math.round(game.duration / 60)} min</div>
           <div id="isle" class="isle"></div>
@@ -1579,6 +1580,7 @@ function playerGame(pin) {
           <div class="sub">You are in game <b>${fmtPin(pin)}</b>. Wait for your teacher…</div>
           <div class="emos" id="emos">${[['wave', '👋', 'Wave'], ['jump', '⭐', 'Jump'], ['dance', '💃', 'Dance'], ['love', '❤️', 'Love']].map(([k, e, t]) => `<button data-emo="${k}">${e}<span>${t}</span></button>`).join('')}</div>
           <div class="hint">Tap: your animal does it on the big screen!</div>
+          <div class="lbl">How to play</div>${rulesHtml(modeOf(), 'lob')}
           ${game.review ? `<div class="modebadge rv">📝 Review round: ${toArr(game.players?.[me]?.redo).length >= 3 ? 'YOUR missed words' : 'the class’s missed words'}</div>` : ''}
           <div class="dots"><span></span><span></span><span></span></div>
           <div id="myteam"></div>

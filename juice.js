@@ -3,7 +3,7 @@
 // Không import app/scenes để khỏi lệch ?v= – app.js gọi juiceInit({ sfx, sfxAt, artUrl, now }) một lần.
 const J = { sfx: () => {}, sfxAt: null, artUrl: n => `art/${n}.webp`, now: () => Date.now() };
 export function juiceInit(o) { Object.assign(J, o); }
-export const INTRO_MS = 5000; // thẻ chế độ 2 s + 3-2-1
+export const INTRO_MS = 6500; // thẻ chế độ + 3 bước luật 3.5 s, rồi 3-2-1
 const calm = () => matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const replay = (el, c) => { if (!el) return; el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
 
@@ -18,7 +18,7 @@ export function intro({ mode, title, goal, startAt }) {
   const el = document.createElement('div');
   el.id = 'jintro';
   el.innerHTML = `<div class="jrays"></div>
-    <div class="jcard"><img src="${J.artUrl('mode-' + mode)}" alt=""><div class="jmode">${title}</div><div class="jgoal">${goal}</div></div>
+    <div class="jcard"><img class="jm" src="${J.artUrl('mode-' + mode)}" alt=""><div class="jmode">${title}</div><div class="jgoal">${goal}</div>${rulesHtml(mode, 'big')}</div>
     <div class="jnum"></div>`;
   document.body.appendChild(el);
   const num = el.querySelector('.jnum');
@@ -169,4 +169,30 @@ export function titlesHtml(ts, esc, mine = null) {
   if (!show.length) return '';
   return `<div class="jtitles">${show.map((t, i) => `<div class="jtitle t-${t.k}" style="--d:${i * 0.15}s">
     <div class="ji">${t.icon}</div><div class="jt">${t.title}</div><div class="jw">${mine ? 'You!' : `${t.p.avatar} ${esc(t.p.name)}`}</div><div class="jv">${t.v}</div></div>`).join('')}</div>`;
+}
+
+// ---------- C1 (cô 18/12 "giao diện dễ hình dung"): luật chơi = 3 bước bằng hình, ở sảnh chờ + thẻ mở màn ----------
+// bước 1 luôn là "Answer right" (thẻ câu hỏi vẽ bằng CSS); i = tên art/*.webp, e = emoji khi không có tranh
+const RULES = {
+  cream: [{ i: 'ic-s3', t: '+1 scoop' }, { i: 'ic-crown', t: 'Tallest wins' }],
+  animal: [{ i: 'an-9', t: 'Run 1 step' }, { i: 'trophy', t: 'First to finish' }],
+  race: [{ e: '🚢', t: 'Sail 1 step' }, { i: 'ui-chest', t: 'Reach the island' }],
+  boss: [{ i: 'sk0', t: 'Hit the boss' }, { i: 'boss1', t: 'Beat 3 bosses' }],
+  lava: [{ i: 'blk1', t: '+1 block' }, { i: 'lava-flag', t: 'Stay above the lava' }],
+  fish: [{ i: 'fish-tuna', t: 'Catch a fish' }, { i: 'trophy', t: 'Heaviest wins' }],
+  treasure: [{ i: 'ui-chest', t: 'Open a chest' }, { i: 'ui-coins', t: 'Most coins wins' }],
+  shop: [{ i: 'ic-s2', t: 'Get scoops' }, { i: 'cu-0', t: 'Serve = coins' }],
+  defend: [{ i: 'ui-coins', t: 'Get coins' }, { i: 'df-archer', t: 'Build & stop monsters' }],
+  tug: [{ i: 'tr0', t: 'Pull the rope' }, { i: 'lava-flag', t: 'Flag to your side' }],
+  bomb: [{ i: 'bomb', t: 'Pass the bomb' }, { i: 'ghost', t: 'BOOM = ghost' }],
+  king: [{ i: 'sk2', t: 'Hit the King' }, { i: 'crown', t: 'Keep the crown' }],
+  land: [{ i: 'ui-map', t: 'Take a square' }, { i: 'trophy', t: 'Most land wins' }],
+  survival: [{ e: '❤️', t: 'Wrong / slowest = −1 heart' }, { i: 'trophy', t: 'Last one wins' }],
+  duel: [{ i: 'sk1', t: 'Win 2 rounds' }, { i: 'trophy', t: 'Be the champion' }],
+  draw: [{ e: '🎨', t: 'Draw or guess' }, { i: 'trophy', t: 'Most points wins' }],
+};
+export function rulesHtml(mode, cls = '') {
+  const r = RULES[mode]; if (!r) return '';
+  const step = s => `<div class="jr">${s.i ? `<img src="${J.artUrl(s.i)}" alt="">` : `<span class="je">${s.e}</span>`}<b>${s.t}</b></div>`;
+  return `<div class="jrules ${cls}"><div class="jr"><span class="jq"><i></i><i></i><u>✔</u></span><b>Answer right</b></div><i class="ja"></i>${r.map(step).join('<i class="ja"></i>')}</div>`;
 }
