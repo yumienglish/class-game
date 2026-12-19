@@ -650,3 +650,42 @@ body.duelmode .mini, body.fishmode .mini { background: rgba(255, 255, 255, .85);
 /* 🐣 Grade 4 toggle (decks with levels, host lobby) */
 .pchip .lvb { border: 2px solid #e8d9a8; background: #fff; border-radius: 999px; font: inherit; font-size: .8rem; padding: 1px 8px; cursor: pointer; opacity: .55; }
 .pchip .lvb.on { background: #fff3b0; border-color: #e0b400; color: #8a6d00; opacity: 1; }
+
+/* ===== 📱 cô 19/12: điện thoại chia đôi – nửa trên cảnh game (nhân vật của em), nửa dưới câu hỏi cuộn riêng ===== */
+body.splitplay #app { padding: 6px 8px 0; max-width: 780px; }
+body.splitplay .demo-banner { padding: 2px 8px; font-size: .75rem; }
+.pplay.split { display: flex; flex-direction: column; height: calc(100dvh - 6px); }
+body.splitplay:has(.demo-banner) .pplay.split { height: calc(100dvh - 30px); }
+.pplay.split .pbar { position: relative; top: 0; margin-bottom: 6px; flex: none; }
+.pplay.split .ptop { flex: none; display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.pplay.split .ptop.tall { height: 41dvh; min-height: 190px; }
+.pplay.split .ptop:empty { display: none; }
+.pplay.split .ptop > .pscene, .pplay.split .ptop > .ecotop, .pplay.split .ptop > .ptrack { flex: 1 1 0; min-height: 0; position: relative; overflow: hidden; margin: 0; border-radius: 18px; box-shadow: 0 4px 0 rgba(0, 0, 0, .18); }
+.pplay.split .ptop > .pscene > canvas, .pplay.split .ptop > .ecotop > canvas, .pplay.split .ptop > .ptrack > canvas { position: absolute; left: 0; top: 0; border-radius: 18px; }
+.pplay.split .pstrip { margin: 0; min-height: 36px; padding: 3px 10px; flex: none; }
+.pplay.split .pstrip .sbm { font-size: 1.5rem; }
+.pplay.split .ecotabs { flex: none; margin: 0 0 6px; }
+.pplay.split .ecopane { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.pplay.split .pq { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 0 2px 14px; }
+.pplay.split .stage { min-height: 0; }
+.pplay.split .stage .qcard { padding: 10px 12px; margin-bottom: 8px; border-radius: 16px; }
+.pplay.split .stage .qtext { font-size: clamp(1.08rem, 4.6vw, 1.45rem); line-height: 1.25; }
+.pplay.split .stage .qtext.def { font-size: clamp(1rem, 4.2vw, 1.3rem); }
+.pplay.split .stage .qsub { font-size: .85rem; margin: 0 0 3px; }
+.pplay.split .stage .qimg { height: clamp(90px, 16dvh, 150px); }
+.pplay.split .stage .answers { gap: 7px; }
+.pplay.split .stage .answers.short { grid-template-columns: 1fr 1fr; }
+.pplay.split .stage .ans:not(.pic) { min-height: 48px; font-size: clamp(1rem, 4.2vw, 1.2rem); padding: 6px 12px; line-height: 1.2; border-radius: 14px; }
+.pplay.split .stage .ans .shape { font-size: .9rem; }
+.pplay.split .stage .msg { font-size: 1rem; padding: 7px 10px; margin: 7px 0; }
+.pplay.split .stage .sub { font-size: .92rem; margin: 4px 0; }
+.pplay.split .stage .sl { width: 30px; height: 36px; font-size: 1.3rem; }
+.pplay.split .stage .tile { width: 44px; height: 46px; font-size: 1.3rem; }
+.pplay.split .stage .hitfx { min-height: 150px; }
+.pplay.split .stage .hitfx span { font-size: 3.6rem; }
+.pplay.split .stage .hitfx .hfimg { height: 3.8rem; }
+.pplay.split .stage .hitfx b { font-size: 1.8rem; }
+.pplay.split .stage .hitfx small { font-size: 1rem; }
+.pplay.split .mini { display: none; }
+.frogi { height: 2.2em; vertical-align: middle; }
+@media (min-width: 900px) { .pplay.split .ptop.tall { height: 46dvh; } }

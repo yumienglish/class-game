@@ -43,7 +43,8 @@ export class Scene {
   init() {}
   step() {}
   resize() {
-    const w = this.cv.parentElement.clientWidth || 800, h = Math.round(clamp(innerHeight - (this.opt.reserve ?? 290), this.opt.minH ?? 340, this.opt.maxH ?? 620));
+    const w = this.cv.parentElement.clientWidth || 800, h = this.opt.fit ? Math.max(120, this.cv.parentElement.clientHeight || 240) // fit: điện thoại chia đôi – cảnh lấp đầy ô chứa
+      : Math.round(clamp(innerHeight - (this.opt.reserve ?? 290), this.opt.minH ?? 340, this.opt.maxH ?? 620));
     if (w === this.w && h === this.h) return;
     const dpr = Math.min(2, devicePixelRatio || 1);
     this.w = w; this.h = h; this.dpr = dpr;
@@ -1385,77 +1386,163 @@ export class AnimalRace extends Scene {
 const FLAV = 10;
 const hashId = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 export const flavourOf = (pid, k) => { const h = hashId(pid); return (h + k * [3, 7, 9, 1][(h >>> 3) % 4] + ((k * k + (h >>> 5)) % 3)) % FLAV; };
+// 🍦 THÁP KEM (cô 19/12): sai 1 câu = con cóc nhảy tới ăn 1 viên; trời đổi theo độ cao (cửa tiệm → chim → diều → mây → máy bay → cầu vồng → hoàng hôn → trăng → vũ trụ)
+// opt.solo = id em (điện thoại): chỉ tháp của em, camera bám đỉnh tháp, thước đo mét + số viên + vùng trời + hạng
+const CM = 10; // 1 viên = 10 m
+const CZONES = [[0, '🍦 Ice-cream shop'], [8, '🐦 Bird zone'], [13, '🪁 Kite sky'], [19, '☁️ Cloud zone'], [27, '✈️ Plane zone'], [33, '🌈 Rainbow sky'], [40, '🌇 Sunset sky'], [46, '🌙 Moon zone'], [52, '🪐 Space!'], [62, '🛸 UFO land']];
+const czone = s => { let z = 0; CZONES.forEach((c, i) => { if (s >= c[0]) z = i; }); return z; };
+const CSKY = [[0, [255, 222, 240]], [7, [186, 226, 255]], [18, [140, 196, 255]], [30, [92, 160, 248]], [38, [255, 170, 150]], [43, [214, 120, 170]], [48, [86, 72, 158]], [55, [32, 28, 82]], [68, [8, 8, 32]]];
+function skyAt(a) {
+  let i = 0; while (i < CSKY.length - 2 && a > CSKY[i + 1][0]) i++;
+  const [a0, c0] = CSKY[i], [a1, c1] = CSKY[i + 1], k = clamp((a - a0) / (a1 - a0), 0, 1);
+  return `rgb(${c0.map((v, j) => Math.round(lerp(v, c1[j], k))).join(',')})`;
+}
+// vật trên trời: [độ cao (viên), x 0–1, hình, cao (× bước 1 viên), trôi (màn/giây)]
+const CTHINGS = [[9, 0.8, 'sy-birds', 2.2, 0.025], [13, 0.16, 'sy-kite', 2.6, 0], [17, 0.84, 'sy-balloon', 3.2, 0], [20, 0.12, 'sy-cloud', 2.3, 0.006], [23, 0.72, 'sy-cloud', 2, -0.005],
+  [26, 0.3, 'sy-pink', 2.3, 0.004], [29, 0.8, 'sy-plane', 2, 0.045], [31, 0.14, 'sy-cloud', 2.1, 0.006], [35, 0.64, 'sy-rainbow', 3.2, 0], [39, 0.2, 'sy-blimp', 2.3, 0.018],
+  [43, 0.8, 'sy-pink', 2.1, -0.004], [47, 0.84, 'sy-moon', 3, 0], [53, 0.2, 'sy-planet', 3, 0], [58, 0.76, 'sy-rocket', 3, 0], [63, 0.28, 'sy-ufo', 2.6, 0]];
+for (let a = 69, i = 0; a < 400; a += 6, i++) CTHINGS.push([a, i % 2 ? 0.22 : 0.78, ['sy-planet', 'sy-ufo', 'sy-rocket', 'sy-moon'][i % 4], 2.6, 0]);
+const FROG_T = 2.7;
 export class CreamShop extends Scene {
-  init() { this.ppl = []; this.cols = {}; this.prev = null; this.drops = []; this.falls = []; this.zoom = 1; this.wr = {}; this.wob = {}; this.mile = {};
-    preloadArt(['bg-cream', 'ic-cone', 'ic-cherry', 'ic-splat', 'ic-crown', ...Array.from({ length: FLAV }, (_, i) => 'ic-s' + i)]); }
+  init() { this.ppl = []; this.all = []; this.cols = {}; this.prev = null; this.drops = []; this.frogs = []; this.wr = {}; this.wob = {}; this.mile = {}; this.zone = {};
+    preloadArt(['bg-cream', 'ic-cone', 'ic-cherry', 'ic-crown', ...Array.from({ length: FLAV }, (_, i) => 'ic-s' + i), 'fr-jump', 'fr-tongue', 'fr-chew', 'fr-full', 'fr-bye', ...new Set(CTHINGS.map(c => c[2]))]); }
   // bg-cream: quầy có 4 đế ở x = 20/40/60/80%, mặt đế ở y ≈ 81% ảnh → 4 em thì mỗi tháp đứng trên 1 đế
-  geo() { const W = this.w, H = this.h, n = Math.max(1, this.ppl.length), im = art('bg-cream');
+  geo() { const W = this.w, H = this.h, solo = !!this.opt.solo, n = solo ? 1 : Math.max(1, this.ppl.length), im = art('bg-cream');
+    if (solo) { // điện thoại: tháp to, đế 40% của ảnh đặt giữa màn, camera giữ đỉnh tháp ở ~40% chiều cao
+      const base = clamp(Math.min(W * 0.21, H * 0.23), 34, 100), cone = base * 1.25, step = base * 0.58, sc = this.ppl[0]?.score || 0;
+      let floor = H * 0.9, bg = null, x = W / 2;
+      if (im) { const s = Math.max(W / im.naturalWidth, H / im.naturalHeight, (1.35 * W) / im.naturalWidth), w = im.naturalWidth * s, h = im.naturalHeight * s;
+        const ox = clamp(W / 2 - 0.4 * w, W - w, 0), oy = clamp(H - 0.95 * h, H - h, 0); bg = { ox, oy, w, h }; floor = oy + 0.815 * h; x = ox + 0.4 * w; }
+      const top = cone * 0.92 + sc * step + base * 0.7, cam = Math.max(0, top - (floor - H * 0.4));
+      return { W, H, n, col: W, floor, z: 1, cam, stand: [x], base, cone, step, bg, solo }; }
     let floor = H * 0.93, stand = null, col = Math.min(W * 0.9 / n, H * 0.45);
     if (im) { const s = Math.max(W / im.naturalWidth, H / im.naturalHeight), h = im.naturalHeight * s, w = im.naturalWidth * s, oy = clamp(H - 0.95 * h, H - h, 0), ox = (W - w) / 2;
       floor = oy + 0.815 * h; if (n <= 4) { stand = [[0.4], [0.4, 0.6], [0.2, 0.4, 0.6], [0.2, 0.4, 0.6, 0.8]][n - 1].map(f => ox + f * w); col = Math.min(col, 0.2 * w); } }
     const max = Math.max(3, ...this.ppl.map(p => p.score)), base = clamp(col * 0.55, 40, 130), cone = base * 1.25, step = base * 0.58;
-    // C: thu nhỏ tới 30% thôi, cao hơn nữa thì camera nâng lên theo tháp cao nhất (cam = số px đẩy cảnh xuống)
-    const need = cone * 0.92 + max * step + base * 1.3, room = floor - H * 0.06, z = clamp(room / need, 0.3, 1), cam = Math.max(0, need * z - room);
-    return { W, H, n, col, floor, z, cam, stand, base: base * z, cone: cone * z, step: step * z }; }
+    // thu nhỏ tới 30% thôi, cao hơn nữa thì camera nâng lên theo tháp cao nhất (cam = số px đẩy cảnh xuống)
+    const need = cone * 0.92 + max * step + base * 1.3, room = floor - H * 0.1, z = clamp(room / need, 0.3, 1), cam = Math.max(0, need * z - room);
+    return { W, H, n, col, floor, z, cam, stand, base: base * z, cone: cone * z, step: step * z, solo }; }
   cx(i, G) { return G.stand ? G.stand[i] : G.W / 2 + (i - (G.n - 1) / 2) * G.col; }
-  topY(G, s) { return G.floor - G.cone * 0.92 - s * G.step; } // tâm viên kem thứ s
+  topY(G, s) { return G.floor - G.cone * 0.92 - s * G.step; } // tâm viên kem thứ s (toạ độ thế giới)
   update(list) {
-    this.ppl = byJoin(list); this.cols = colorsOf(list);
-    if (!this.prev) { this.prev = {}; list.forEach(p => { this.prev[p.id] = p.score; this.wr[p.id] = p.wrong || 0; this.mile[p.id] = Math.floor(p.score / 10); }); return; }
-    const G = this.geo();
+    const solo = this.opt.solo;
+    this.all = byJoin(list); this.ppl = solo ? this.all.filter(p => p.id === solo) : this.all; this.cols = colorsOf(list);
+    if (!this.prev) { this.prev = {}; this.ppl.forEach(p => { this.prev[p.id] = p.score; this.wr[p.id] = p.wrong || 0; this.mile[p.id] = Math.floor(p.score / 10); this.zone[p.id] = czone(p.score); }); return; }
+    const G = this.geo(), best = Math.max(0, ...this.all.map(p => p.score));
     this.ppl.forEach((p, i) => {
       const old = this.prev[p.id] ?? p.score; this.prev[p.id] = p.score;
-      if ((p.wrong || 0) > (this.wr[p.id] ?? 0) && p.score >= old) this.wob[p.id] = this.t; // sai → tháp lắc mạnh
-      this.wr[p.id] = p.wrong || 0;
-      const m = Math.floor(p.score / 10); if (m > (this.mile[p.id] ?? 0) && p.score > old) { const x = this.cx(i, G), y = this.topY(G, p.score);
-        this.say(x, y - G.base * 0.6 + (this.cam || 0), `🎉 ${m * 10}!`, '#fff', clamp(G.base * 0.7, 18, 46), { star: 'rgba(255,90,160,.6)', life: 1.6 }); this.burst(x, y + (this.cam || 0), 30, { kind: 'conf', c: ['#ff7eb6', '#ffd166', '#7ae7c7', '#a78bfa'], v0: 120, v1: 300, g: 300 }); this.sfx('magic'); }
+      const wrong = (p.wrong || 0) > (this.wr[p.id] ?? 0); this.wr[p.id] = p.wrong || 0;
+      if (wrong) this.wob[p.id] = this.t; // sai → tháp lắc
+      const x = this.cx(i, G), cam = this.cam || 0;
+      const m = Math.floor(p.score / 10); if (m > (this.mile[p.id] ?? 0) && p.score > old) { const y = this.topY(G, p.score);
+        this.say(x, y - G.base * 0.6 + cam, `🎉 ${m * 10} scoops!`, '#fff', clamp(G.base * 0.55, 16, 44), { star: 'rgba(255,90,160,.6)', life: 1.6 }); this.burst(x, y + cam, 30, { kind: 'conf', c: ['#ff7eb6', '#ffd166', '#7ae7c7', '#a78bfa'], v0: 120, v1: 300, g: 300 }); this.sfx('magic'); }
       this.mile[p.id] = m;
+      const zn = czone(p.score); // vào vùng trời mới: điện thoại = mọi lần, máy chiếu = tháp cao nhất
+      if (zn > (this.zone[p.id] ?? 0) && p.score > old && (solo || p.score === best)) this.zoneFx = { txt: CZONES[zn][1], t: this.t, x: solo ? G.W / 2 : x };
+      this.zone[p.id] = zn;
       for (let k = old; k < p.score; k++) this.drops.push({ pid: p.id, k, t: this.t + (k - old) * 0.15 });
-      if (p.score < old) for (let k = p.score; k < old; k++) { const x = this.cx(i, G); this.falls.push({ x, y: this.topY(G, k), f: flavourOf(p.id, k), t: this.t, dir: Math.random() < 0.5 ? -1 : 1 }); this.sfx('wrong'); }
+      if (p.score < old) for (let k = p.score; k < old; k++) { this.frogs.push({ pid: p.id, k, f: flavourOf(p.id, k), t: this.t + (k - p.score) * 0.5, side: i % 2 && !solo ? 1 : -1 }); }
     });
+    this.frogs.forEach(f => { if (!f.sfx && this.t >= f.t) { f.sfx = 1; this.sfx('wrong'); } });
   }
-  step(dt) { this.drops = this.drops.filter(d => this.t - d.t < 0.5); this.falls = this.falls.filter(f => this.t - f.t < 1.6);
+  step(dt) { this.drops = this.drops.filter(d => this.t - d.t < 0.5); this.frogs = this.frogs.filter(f => this.t - f.t < FROG_T);
+    this.frogs.forEach(f => { if (!f.sfx && this.t >= f.t) { f.sfx = 1; this.sfx('wrong'); } if (!f.ch && this.t - f.t > 0.9) { f.ch = 1; const G = this.geo(), i = this.ppl.findIndex(p => p.id === f.pid);
+      if (i >= 0) { const mx = this.cx(i, G) + f.side * G.base * 0.75, my = this.topY(G, f.k) + (this.cam || 0); this.burst(mx, my, 12, { c: [PAL[f.f % PAL.length], '#fff'], v0: 50, v1: 160, g: 260, r0: 2, r1: 4 }); this.say(mx, my - G.base * 0.5, 'CHOMP!', '#4ade80', clamp(G.base * 0.42, 14, 34), { life: 0.9 }); } } });
     const c = this.geo().cam; this.cam = (this.cam ?? c) + (c - (this.cam ?? c)) * Math.min(1, dt * 2.5); }
+  altAt(G, cam, ys) { return (G.floor - G.cone * 0.92 + cam - ys) / G.step; } // độ cao (viên) ở dòng màn hình ys
+  sky(G, cam) {
+    const g = this.g, { W, H } = G, gr = g.createLinearGradient(0, 0, 0, H);
+    for (let f = 0; f <= 1.001; f += 0.2) gr.addColorStop(f, skyAt(this.altAt(G, cam, f * H)));
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    const aTop = this.altAt(G, cam, 0), sa = clamp((aTop - 42) / 12, 0, 1); // sao hiện dần khi lên cao
+    if (sa > 0) { g.fillStyle = `rgba(255,255,255,${0.9 * sa})`; for (let i = 0; i < 40; i++) { const sx = ((i * 197 + 61) % 1000) / 1000 * W, sy = ((((i * 331) % 1000) / 1000) * H + cam * 0.25) % H;
+      if (this.altAt(G, cam, sy) > 42) this.star(sx, sy, 1.5 + (i % 3) * 1.2 + Math.sin(this.t * 3 + i) * 0.6, 0, 4, 0.4); } }
+  }
+  things(G, cam) { // vẽ trong hệ toạ độ thế giới (đã dịch cam)
+    const { W, H, step } = G, lo = this.altAt(G, cam, H + step * 4), hi = this.altAt(G, cam, -step * 4);
+    CTHINGS.forEach(([a, x0, nm, sz, v], i) => { if (a < lo || a > hi) return;
+      const x = v ? (((x0 + v * this.t) % 1.3) + 1.3) % 1.3 - 0.15 : x0, bob = Math.sin(this.t * 1.3 + i) * step * 0.18;
+      this.pic(nm, x * W, G.floor - G.cone * 0.92 - a * step + bob - (nm === 'sy-rocket' ? (this.t * 6) % (step * 2) : 0), step * sz, { ay: 0.5, alpha: 0.95, flip: v < 0 }); });
+  }
+  ruler(G, cam) { // thước đo bên trái: vạch mỗi viên, số mét mỗi 5 viên
+    const g = this.g, { W, H, step } = G, x = G.solo ? W * 0.045 : W * 0.022, lo = Math.max(0, Math.floor(this.altAt(G, cam, H))), hi = Math.ceil(this.altAt(G, cam, 0)), fs = clamp(step * 0.42, 10, 15);
+    g.save(); g.lineCap = 'round';
+    for (let a = lo; a <= hi; a++) { const y = this.topY(G, a) + step * 0.5, big = a % 5 === 0;
+      g.strokeStyle = 'rgba(40,20,60,.55)'; g.lineWidth = big ? 5 : 4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (big ? 16 : 8), y); g.stroke();
+      g.strokeStyle = '#fff'; g.lineWidth = big ? 3 : 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (big ? 16 : 8), y); g.stroke();
+      if (big && a > 0) this.label(x + 18 + fs * 1.6, y, `${a * CM} m`, { size: fs, bg: 'rgba(255,255,255,.85)' }); }
+    g.restore();
+  }
+  frog(G, f, x0, sway, cam) { // con cóc: nhảy tới → thè lưỡi → nhai → no → vẫy tay đi
+    const k = this.t - f.t; if (k < 0) return;
+    const { base, W, H } = G, fh = base * (G.solo ? 1.35 : 1.25), sx = x0 + sway, sy = this.topY(G, f.k), s = f.side; // s = -1: cóc đứng bên trái, nhìn sang phải
+    const tw = fh * (420 / 293), restX = sx + s * (base * 0.45 + tw * 0.62), restY = sy + fh * 0.62, o = { ay: 1, flip: s > 0 };
+    if (k < 0.45) { const a = easeOut(k / 0.45), fx = lerp(restX + s * W * 0.35, restX, a), fy = lerp(restY + H * 0.25, restY, a) - Math.sin(a * Math.PI) * base * 1.2;
+      this.pic('fr-jump', fx, fy, fh * 0.85, o); this.pic('ic-s' + f.f, sx, sy, base, { ay: 0.5 }); return; }
+    if (k < 0.95) { const a = clamp((k - 0.6) / 0.3, 0, 1), bx = lerp(sx, restX - s * tw * 0.05, easeOut(a)), by = lerp(sy, restY - fh * 0.6, a);
+      this.pic('fr-tongue', restX - s * tw * 0.2, restY, fh, { ...o, ax: 0.5 }); this.pic('ic-s' + f.f, bx, by, base * (1 - a * 0.5), { ay: 0.5 }); return; }
+    if (k < 1.65) { this.pic('fr-chew', restX, restY + Math.sin(k * 30) * 2, fh * 1.08, o); return; }
+    if (k < 2.1) { this.pic('fr-full', restX, restY, fh * 1.1, o); return; }
+    const a = (k - 2.1) / (FROG_T - 2.1); this.pic('fr-bye', restX + s * a * W * 0.4, restY + a * H * 0.2 - Math.sin(a * Math.PI * 3) * base * 0.4, fh, { ...o, alpha: 1 - a * a });
+  }
   draw() {
-    const g = this.g, G = this.geo(), { W, H, floor, base, cone, step } = G, cam = this.cam ?? G.cam;
-    if (cam > 1) { // bầu trời: hồng → xanh → tím đêm có sao khi càng lên cao
-      const k = clamp(cam / (H * 2.5), 0, 1), gr = g.createLinearGradient(0, 0, 0, H);
-      gr.addColorStop(0, k > 0.5 ? '#2b2a6b' : '#8ec5ff'); gr.addColorStop(1, '#ffd6ec'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
-      g.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 9; i++) { const cx = ((i * 197 + 60) % 1000) / 1000 * W, cy = (((i * 311) % 700) / 1000 * H + cam * 0.35) % (H * 1.1) - H * 0.05;
-        if (k > 0.5) this.star(cx, cy, 3 + (i % 3), this.t + i, 4, 0.35); else { g.beginPath(); g.ellipse(cx, cy, 40 + (i % 3) * 14, 13, 0, 0, 7); g.ellipse(cx + 22, cy - 9, 24, 14, 0, 0, 7); g.fill(); } }
-    }
+    const g = this.g, G = this.geo(), { W, H, floor, base, cone, step } = G, cam = this.cam ?? G.cam, solo = G.solo;
+    this.sky(G, cam);
     g.save(); g.translate(0, cam);
-    if (!this.cover('bg-cream', 0.95, H)) { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#ffe3f1'); gr.addColorStop(1, '#c7f9e5'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
-    const best = Math.max(0, ...this.ppl.map(p => p.score));
-    // vạch mốc 10 / 20 / 30… (C: dễ hình dung độ cao)
-    for (let m = 10; m <= best + 9 && this.topY(G, m) > H * 0.03 - cam; m += 10) { const y = this.topY(G, m) + step * 0.5;
-      g.save(); g.setLineDash([10, 8]); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; g.beginPath(); g.moveTo(W * 0.03, y); g.lineTo(W * 0.97, y); g.stroke(); g.restore();
-      this.label(W * 0.035 + 22, y, `${m} 🍨`, { size: clamp(H * 0.03, 11, 16), bg: m <= best ? '#ffe28a' : 'rgba(255,255,255,.85)' }); }
+    this.things(G, cam);
+    if (G.bg) g.drawImage(art('bg-cream'), G.bg.ox, G.bg.oy, G.bg.w, G.bg.h);
+    else if (!this.cover('bg-cream', 0.95, H)) { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#ffe3f1'); gr.addColorStop(1, '#c7f9e5'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+    const best = Math.max(0, ...this.all.map(p => p.score)), top0 = -cam - step;
+    if (solo || cam > 2) this.ruler(G, cam); // máy chiếu: thước hiện khi tháp đã cao quá màn
+    // vạch mốc 10 / 20 / 30…
+    for (let m = 10; m <= Math.max(best, ...this.ppl.map(p => p.score)) + 9 && this.topY(G, m) > top0; m += 10) { const y = this.topY(G, m) + step * 0.5;
+      if (y > H - cam + step) continue;
+      g.save(); g.setLineDash([10, 8]); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; g.beginPath(); g.moveTo(W * 0.1, y); g.lineTo(W * 0.97, y); g.stroke(); g.restore();
+      this.label(W - (solo ? 52 : 70), y, `${m} 🍨 · ${m * CM} m`, { size: clamp(step * 0.4, 11, 16), bg: m <= best ? '#ffe28a' : 'rgba(255,255,255,.85)' }); }
     this.ppl.forEach((p, i) => {
       const x = this.cx(i, G), wk = this.t - (this.wob[p.id] ?? -9), hard = wk < 1.2 ? (1 - wk / 1.2) : 0;
       const sway = Math.sin(this.t * 1.8 + i * 1.3) * Math.min(base * 0.5, p.score * base * 0.025) + Math.sin(wk * 18) * hard * base * 0.6; // độ lệch ở đỉnh, uốn dần từ đế
       const wob = Math.sin(this.t * 2 + i) * Math.min(0.02, p.score * 0.002);
       g.save(); g.translate(x, floor); g.rotate(wob);
       this.pic('ic-cone', 0, 0, cone) || (g.fillStyle = '#e0a458', g.beginPath(), g.moveTo(-base * 0.4, -cone), g.lineTo(base * 0.4, -cone), g.lineTo(0, 0), g.fill());
-      for (let k = 0; k < p.score; k++) {
+      const k0 = Math.max(0, Math.floor(this.altAt(G, cam, H + base)) - 1); // viên khuất dưới màn thì khỏi vẽ
+      for (let k = k0; k < p.score; k++) {
         const d = this.drops.find(q => q.pid === p.id && q.k === k); let y = this.topY(G, k) - floor;
         if (d) { const a = clamp((this.t - d.t) / 0.35, 0, 1); if (a <= 0) continue; y = lerp(-floor - base - cam, y, easeOut(a)); }
+        if (y + floor + cam < -base) continue;
         const bx = sway * ((k + 1) / Math.max(1, p.score)) ** 2;
         this.pic('ic-s' + flavourOf(p.id, k), bx, y, base, { ay: 0.5, rot: bx / base * 0.25 }) || (g.fillStyle = PAL[flavourOf(p.id, k) % PAL.length], g.beginPath(), g.arc(bx, y, base * 0.45, 0, 7), g.fill());
       }
       const ty = this.topY(G, p.score) - floor;
       if (p.score > 0) this.pic('ic-cherry', sway, ty + base * 0.2, base * 0.45);
-      if (p.score === best && best > 0) this.pic('ic-crown', sway, ty - base * 0.3 - Math.abs(Math.sin(this.t * 3)) * 6, base * 0.55);
-      if (hard > 0) this.emoji('😱', sway + base * 0.7, ty - base * 0.1, base * 0.5);
+      if (p.score === best && best > 0 && (!solo || this.all.length > 1)) this.pic('ic-crown', sway, ty - base * 0.3 - Math.abs(Math.sin(this.t * 3)) * 6, base * 0.55);
+      if (hard > 0 && !this.frogs.some(f => f.pid === p.id)) this.emoji('😱', sway + base * 0.7, ty - base * 0.1, base * 0.5);
       g.restore();
-      if (cam < 2) this.label(x, floor + Math.min(G.stand ? base * 0.85 : 18, (H - floor) * 0.7), `${p.avatar} ${p.name} · ${p.score}`, { size: clamp(G.col * 0.09, 11, 18), maxW: G.col * 0.95, border: this.cols[p.id], bg: p.score === best && best ? '#ffe28a' : 'rgba(255,255,255,.94)' });
+      this.frogs.filter(f => f.pid === p.id).forEach(f => this.frog(G, f, x, sway, cam));
+      if (solo) return;
+      const lab = `${p.avatar} ${p.name} · ${p.score} 🍨`, ls = { size: clamp(G.col * 0.085, 11, 18), maxW: G.col * 0.95, border: this.cols[p.id], bg: p.score === best && best ? '#ffe28a' : 'rgba(255,255,255,.94)' };
+      if (cam < 2) this.label(x, floor + Math.min(G.stand ? base * 0.85 : 18, (H - floor) * 0.7), lab, ls);
       else { const sy = Math.min(floor + ty - base * (p.score === best ? 1.15 : 0.75), H - cam - 16); // camera nâng: tên trên đỉnh tháp, tháp khuất thì dính mép dưới
-        this.label(x + (sy < floor + ty - base ? 0 : sway), sy, `${p.avatar} ${p.name} · ${p.score}${sy >= H - cam - 17 ? ' ⬇' : ''}`, { size: clamp(G.col * 0.09, 11, 18), maxW: G.col * 0.95, border: this.cols[p.id], bg: p.score === best && best ? '#ffe28a' : 'rgba(255,255,255,.94)' }); }
+        this.label(x + (sy < floor + ty - base ? 0 : sway), sy, lab + (sy >= H - cam - 17 ? ' ⬇' : ''), ls); }
     });
-    this.falls.forEach(f => { const k = this.t - f.t;
-      if (k < 0.7) this.pic('ic-s' + f.f, f.x + f.dir * k * 160, f.y + k * k * 900, base, { ay: 0.5, rot: f.dir * k * 6 });
-      else this.pic('ic-splat', f.x + f.dir * 110, floor + 6, base * 0.9, { alpha: 1 - (k - 0.7) / 0.9 }); });
     g.restore();
+    this.hud(G, best);
+  }
+  hud(G, best) { // bảng số: điện thoại = của em; máy chiếu = tháp cao nhất
+    const { W, H } = G, solo = G.solo, me = this.ppl[0];
+    if (solo && me) {
+      const fs = clamp(Math.min(W * 0.05, H * 0.065), 13, 22), rank = [...this.all].sort((a, b) => b.score - a.score).findIndex(p => p.id === me.id) + 1;
+      this.label(12 + fs * 3.6, fs * 1.1, `🍨 ${me.score} scoop${me.score === 1 ? '' : 's'}`, { size: fs, bg: '#fff', border: '#ff7eb6', maxW: W * 0.5 });
+      this.label(12 + fs * 3.6, fs * 2.75, `📏 ${me.score * CM} m`, { size: fs, bg: '#fff', border: '#38bdf8', maxW: W * 0.5 });
+      this.label(W - 12 - fs * 3.4, fs * 1.1, this.all.length > 1 && best > 0 ? (me.score === best ? '👑 Tallest!' : `#${rank} · top ${best}`) : CZONES[czone(me.score)][1], { size: fs * 0.85, bg: me.score === best && best ? '#ffe28a' : 'rgba(255,255,255,.92)', maxW: W * 0.42 });
+      if (this.all.length > 1 && best > 0) this.label(W - 12 - fs * 3.4, fs * 2.6, CZONES[czone(me.score)][1], { size: fs * 0.8, bg: 'rgba(255,255,255,.85)', maxW: W * 0.42 });
+    } else if (best > 0) {
+      const lead = this.all.find(p => p.score === best), fs = clamp(H * 0.035, 13, 22);
+      this.label(W / 2, fs * 1.1, `👑 ${lead.avatar} ${lead.name}: ${best} 🍨 · ${best * CM} m · ${CZONES[czone(best)][1]}`, { size: fs, bg: '#ffe28a', maxW: W * 0.8 });
+    }
+    const z = this.zoneFx; // tên vùng trời mới bay lên giữa màn
+    if (z && this.t - z.t < 2.2) { const k = (this.t - z.t) / 2.2, s = clamp(Math.min(W * 0.07, H * 0.09), 16, 46) * (k < 0.12 ? 0.6 + k * 3.3 : 1);
+      const g = this.g; g.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : 1; this.label(z.x, H * 0.3 - k * H * 0.05, z.txt + '!', { size: s, bg: 'rgba(255,255,255,.95)', border: '#a78bfa', maxW: W * 0.9 }); g.globalAlpha = 1; }
   }
 }
 

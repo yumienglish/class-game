@@ -12,8 +12,8 @@ export function shipColors(list) {
 }
 
 export class SeaRace {
-  constructor(canvas, { goal = 20, track = false } = {}) {
-    this.cv = canvas; this.g = canvas.getContext('2d'); this.goal = goal; this.track = track;
+  constructor(canvas, { goal = 20, track = false, fit = false } = {}) {
+    this.cv = canvas; this.g = canvas.getContext('2d'); this.goal = goal; this.track = track; this.fit = fit;
     this.ships = new Map(); this.order = []; this.me = null;
     this.parts = []; this.texts = []; this.fx = []; this.flash = 0;
     this.clouds = Array.from({ length: 5 }, (_, i) => ({ x: Math.random(), y: rnd(.15, .7), s: rnd(.7, 1.3), v: rnd(.004, .012) * (i % 2 ? 1 : .6) }));
@@ -33,7 +33,7 @@ export class SeaRace {
   resize() {
     const w = this.cv.parentElement.clientWidth || 600, n = Math.max(1, this.order.length);
     let h;
-    if (this.track) h = w < 500 ? 120 : 140;
+    if (this.track) h = this.fit ? Math.max(110, this.cv.parentElement.clientHeight || 140) : w < 500 ? 120 : 140;
     else { this.laneH = clamp((innerHeight - 250) / n, 62, 124); h = this.skyH() + n * this.laneH + 14; }
     if (h === this.h && w === this.w) return;
     const dpr = Math.min(2, devicePixelRatio || 1);

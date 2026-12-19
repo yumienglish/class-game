@@ -1,8 +1,8 @@
 import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
-import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, DuelArena, flavourOf, artUrl } from './scenes2d.js?v=26';
-import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=4';
+import { SeaRace } from './race2d.js?v=3';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, DuelArena, flavourOf, artUrl } from './scenes2d.js?v=27';
+import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=5';
 import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, BUILD_MS, autoSpot } from './eco.js?v=8';
 
 const $app = document.getElementById('app');
@@ -90,7 +90,7 @@ const MODE_HINT = {
   shop: 'Right answer → +3 ice-cream scoops. Customers come and order (pictures). Tap the right flavours to serve them → 🪙 coins (fast = tip!). Buy upgrades: bigger scoops, new flavours, comfy chairs, a big sign. Most coins wins! (best 12–15 min)',
   defend: 'Right answer → +10 🪙 (3 in a row = +20). Monsters walk along the winding road to your 🏠. Tap a ⭕ spot next to the road to build a tower (arrows, cannonballs, magic) – a spot at a bend can shoot two roads! Tap a road post to put a fence across the road – monsters must stop and break it while your towers shoot. More expensive = stronger. Every 2 minutes more monsters come: 1:30 📝 answer for 🪙, then 0:30 🔨 BUILD TIME (the game opens Build for you – you can go back and answer). Tap a Buy button without a spot → it is built next to your 🏠. The LAST wave has a 👑 BOSS! Monsters that get in hurt your 🏠 house. Beat monsters = 🪙. Most coins wins! (best 15 min)',
   animal: 'Right answer → your animal runs 1 step. 3 in a row = 🥕 carrot boost (+2). First to the finish line wins!',
-  cream: 'Right answer → +1 ice-cream scoop (3 in a row = +2). 3 wrong in a row → one scoop falls! The tallest tower wins.',
+  cream: 'Right answer → +1 ice-cream scoop (3 in a row = +2). Wrong answer → a frog jumps in and eats 1 scoop! 🐸 The tallest tower wins.',
   treasure: 'Right answer → pick a chest: points, steal, swap…',
   race: 'Right answer → your ship sails 1 step + a message bottle. First to the treasure island wins!',
   survival: 'Everyone gets the same question, 12 seconds. Wrong (or slowest) → lose a ❤️. Last one alive wins!',
@@ -211,6 +211,8 @@ function landOptions(L, me, now) {
   if (!ok.size) for (let i = 0; i < N; i++) if (free(i)) ok.add(i);
   return ok;
 }
+// 📱 cô 19/12: điện thoại chia đôi – nửa trên cảnh game (em nào cũng thấy nhân vật của mình), nửa dưới câu hỏi
+const PSOLO = ['cream', 'animal', 'boss', 'fish', 'treasure'], PGROUP = ['bomb', 'tug', 'lava', 'king', 'land', 'survival'], NOSPLIT = ['draw', 'board'];
 const NEED2 = ['bomb', 'tug', 'draw', 'duel', 'king'], STRIP = ['boss', 'bomb', 'tug', 'lava', 'duel', 'king', 'fish', 'land', 'animal', 'cream'];
 const deckCache = {};
 function loadDeck(id) {
@@ -421,14 +423,14 @@ function renderBoard(el, list, me, rowH = 58) {
 }
 
 // ---------- Bản đồ đua thuyền (canvas 2D, race2d.js) ----------
-function renderRace(el, list, me, track = false) {
+function renderRace(el, list, me, track = false, fit = false) {
   if (!el) return;
-  if (!el._scene) { el.innerHTML = '<canvas class="seacv"></canvas>'; el._scene = new SeaRace(el.firstChild, { goal: GOAL, track }); }
+  if (!el._scene) { el.innerHTML = '<canvas class="seacv"></canvas>'; el._scene = new SeaRace(el.firstChild, { goal: GOAL, track, fit }); }
   el._scene.update(list, me);
 }
 const heartsHtml = n => '❤️'.repeat(Math.max(0, n)) + '🖤'.repeat(Math.max(0, HEARTS - n));
 const THEMES = { shop: 'shopmode', defend: 'defmode', animal: 'animalmode', cream: 'creammode', race: 'seamode', boss: 'bossmode', bomb: 'bombmode', tug: 'tugmode', draw: 'drawmode', lava: 'lavamode', board: 'boardmode', duel: 'duelmode', land: 'landmode', king: 'kingmode', fish: 'fishmode' };
-function setTheme(md) { [...Object.values(THEMES), 'ghostmode'].forEach(c => document.body.classList.remove(c)); if (THEMES[md]) document.body.classList.add(THEMES[md]); }
+function setTheme(md) { [...Object.values(THEMES), 'ghostmode', 'splitplay'].forEach(c => document.body.classList.remove(c)); if (THEMES[md]) document.body.classList.add(THEMES[md]); }
 const replay = (el, c) => { if (!el) return; el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
 const byJoin = list => [...list].sort((a, b) => a.joinedAt - b.joinedAt || (a.id < b.id ? -1 : 1));
 
@@ -1310,7 +1312,7 @@ function hostGame(pin) {
             : md === 'animal' ? `<div id="arace" class="scene"></div><div class="sub">Right answer = run 1 step · 3 in a row = 🥕 +2 · First to <b>${GOAL}</b> wins!</div>`
             : md === 'shop' ? '<div id="shopst" class="scene"></div><div class="sub">Right answer = +3 scoops 🍨 · Serve customers = 🪙 · Buy upgrades 🛒</div>'
             : md === 'defend' ? '<div id="defend" class="scene"></div><div class="sub">Right answer = +10 🪙 · Tap a spot 🔨 · Towers at the bends shoot 2 roads · Fences stop monsters · More monsters every 2 minutes 👾 · Last wave = 👑 BOSS</div>'
-            : md === 'cream' ? '<div id="cream" class="scene"></div><div class="sub">Right answer = +1 scoop 🍨 · 3 in a row = +2 · 3 wrong in a row = a scoop falls!</div>'
+            : md === 'cream' ? '<div id="cream" class="scene"></div><div class="sub">Right answer = +1 scoop 🍨 · 3 in a row = +2 · Wrong = 🐸 a frog eats 1 scoop!</div>'
             : md === 'land' ? '<div id="land" class="scene"></div><div class="sub">Right answer = take 1 square next to your land 🚩 · New squares have a 🛡️ for 10 s</div>'
             : md === 'lava' ? '<div id="lava" class="scene"></div><div class="sub">Right answer = +1 🧱 · 3 in a row = +2 · Wrong = the lava jumps 🌋</div>'
             : md === 'draw' ? `<div class="drawhost"><div class="dmain"><div id="dhead" class="dhead"></div><div id="dhint" class="dhint"></div><div class="easel"><canvas id="dcv"></canvas><div id="dreveal" class="dreveal" hidden></div></div></div><div id="dpl" class="dpl"></div></div>`
@@ -1647,15 +1649,19 @@ function playerGame(pin) {
     } else if (view === 'playing') {
       if (!intro({ mode: modeOf(), title: introTitle(modeOf()), goal: introGoal(modeOf()), startAt: game.startedAt })) { if (from === 'lobby') sfx('start'); if (from) wipe(); }
       retry = []; qn = 0; wrongRun = 0; combo = 0; run = 0; gainMult = 1; accDone = false; svKey = ''; streak = 0; stripKey = ''; bossLvlSeen = null; drKey = ''; dState = null; vPad = null;
-      const race = modeOf() === 'race';
-      setTheme(modeOf());
-      $app.innerHTML = `
+      const md0 = modeOf(), race = md0 === 'race', split = !NOSPLIT.includes(md0), psc = PSOLO.includes(md0) || PGROUP.includes(md0);
+      setTheme(md0); document.body.classList.toggle('splitplay', split);
+      $app.innerHTML = `<div class="pplay ${split ? 'split' : ''}">
         <div class="pbar"><span class="pme">${avImg(m.avatar)}<span class="nm">${esc(m.name)}</span></span><span id="prank" class="prank"></span>${careful() ? '<span id="pacc" class="pacc"></span>' : ''}<span id="pscore" class="pscore"></span><span id="ptimer" class="ptimer"></span></div>
+        <div class="ptop ${split && (psc || race || isEco()) ? 'tall' : ''}">
         ${race ? '<div id="ptrack" class="ptrack"></div>' : ''}
-        ${STRIP.includes(modeOf()) ? '<div id="pstrip" class="pstrip"></div>' : ''}
-        ${isEco() ? '<div id="ecotop" class="ecotop"></div><div id="ecotabs" class="ecotabs"></div><div id="ecopane" class="ecopane" style="display:none"></div>' : ''}
-        <div id="stage" class="stage"></div>
-        <div class="mini"><div id="board" class="board"></div></div>`;
+        ${psc && split ? '<div id="pscene" class="pscene"></div>' : ''}
+        ${STRIP.includes(md0) && !(split && md0 === 'cream') ? '<div id="pstrip" class="pstrip"></div>' : ''}
+        ${isEco() ? '<div id="ecotop" class="ecotop"></div>' : ''}
+        </div>
+        ${isEco() ? '<div id="ecotabs" class="ecotabs"></div><div id="ecopane" class="ecopane" style="display:none"></div>' : ''}
+        <div class="pq"><div id="stage" class="stage"></div>
+        <div class="mini"><div id="board" class="board"></div></div></div></div>`;
       controls(false, $('.pbar'));
       if (isEco()) ecoStart();
       if (!['survival', 'draw', 'duel'].includes(modeOf())) nextQuestion();
@@ -1744,7 +1750,8 @@ function playerGame(pin) {
       if (view === 'timeup' && careful() && !accDone && me0 && tot0 >= 5 && me0.right / tot0 >= 0.8 && !['race', 'animal'].includes(modeOf())) { accDone = true; accBonus(); }
       if (view === 'playing' && ['survival', 'duel'].includes(modeOf())) svRender();
       if (view === 'playing' && modeOf() === 'draw') drawRender(list);
-      if (view === 'playing' && modeOf() === 'race') renderRace($('#ptrack'), list, me, true);
+      if (view === 'playing' && modeOf() === 'race') renderRace($('#ptrack'), list, me, true, !!$('.pplay.split'));
+      if (view === 'playing') phoneScene(list);
       if (view === 'playing' && STRIP.includes(modeOf())) stripRender(list);
       const ps = $('#pscore');
       if (ps) {
@@ -1760,7 +1767,7 @@ function playerGame(pin) {
   function nextQuestion() {
     const stage = $('#stage');
     if (!stage) return;
-    if (autoScrolled) { autoScrolled = false; scrollTo({ top: 0, behavior: 'smooth' }); }
+    if (autoScrolled) { autoScrolled = false; scrollTo({ top: 0, behavior: 'smooth' }); $('.pq')?.scrollTo({ top: 0, behavior: 'smooth' }); }
     if (game.deck && !deck) {
       stage.innerHTML = '<div class="msg">Loading pictures… 🖼️</div>';
       loadDeck(game.deck).then(d => { deck = d; nextQuestion(); }).catch(e => { stage.innerHTML = `<div class="msg bad">${esc(e.message)}</div>`; });
@@ -1792,7 +1799,7 @@ function playerGame(pin) {
     const opts = Q.opts, cols = modeOf() === 'race' ? RACE_COLORS : COLORS;
     stage.innerHTML = `
       <div class="qcard">${Q.prompt}</div>
-      <div class="answers ${Q.pics ? 'pics' : ''}">${opts.map((o, i) => `<button class="ans ${Q.pics ? 'pic' : ''}" data-i="${i}" style="--c:${cols[i]}">${Q.pics ? '' : `<span class="shape">${SHAPES[i]}</span>`}<span>${o.html}</span></button>`).join('')}</div>
+      <div class="answers ${Q.pics ? 'pics' : opts.every(o => htmlText(o.html).length <= 14) ? 'short' : ''}">${opts.map((o, i) => `<button class="ans ${Q.pics ? 'pic' : ''}" data-i="${i}" style="--c:${cols[i]}">${Q.pics ? '' : `<span class="shape">${SHAPES[i]}</span>`}<span>${o.html}</span></button>`).join('')}</div>
       <div id="after"></div>`;
     stage.querySelectorAll('.ans').forEach(b => b.onclick = () => answer(+b.dataset.i));
 
@@ -1856,7 +1863,7 @@ function playerGame(pin) {
     if (careful()) { if (ok) wrongRun = 0; else wrongRun++; }
     if (retryOn() && !ok && curItem && !retry.some(r => r.item.key === curItem.key)) retry.push({ item: curItem, due: qn + 3 });
     const md = modeOf(), race = md === 'race', fast = STRIP.includes(md);
-    if (!ok) setTimeout(() => { const a = $('#after'); if (a && a.getBoundingClientRect().bottom > innerHeight) { a.scrollIntoView({ behavior: 'smooth', block: 'end' }); autoScrolled = true; } }, 250); // điện thoại nhỏ: cho thấy đáp án + thanh chờ
+    if (!ok) setTimeout(() => { const a = $('#after'); if (a && a.getBoundingClientRect().bottom > Math.min(innerHeight, $('.pq')?.getBoundingClientRect().bottom ?? innerHeight)) { a.scrollIntoView({ behavior: 'smooth', block: 'end' }); autoScrolled = true; } }, 250); // điện thoại nhỏ: cho thấy đáp án + thanh chờ
     if (ok) {
       const go = { shop: shopRight, defend: defRight, animal: animalRun, cream: creamAdd, race: raceStep, boss: bossHit, tug: tugPull, bomb: bombRight, lava: lavaBuild, king: kingHit, fish: fishCast, land: landClaim }[md] || showChests;
       setTimeout(() => { if (phase === 'answered' && $('#stage') === stage) go(); }, fast ? 350 : 650);
@@ -1865,10 +1872,10 @@ function playerGame(pin) {
       const after = $('#after');
       const holder = md === 'bomb' && game.bomb?.state === 'live' && game.bomb.holder === me;
       let creamFell = false;
-      if (md === 'cream') { creamWrong++; if (creamWrong >= 3) { creamWrong = 0; creamFell = true; changeScore(s => Math.max(0, s - 1)); } }
+      if (md === 'cream') { creamFell = (myInfo().score || 0) > 0; if (creamFell) changeScore(s => Math.max(0, s - 1)); } // cô 19/12: sai 1 câu = cóc ăn 1 viên
       const extra = race ? '<div class="anchor"><span>⚓</span> Anchor down! Wait…<i><b></b></i></div>'
         : md === 'animal' ? '<div class="anchor"><span>😵</span> You tripped! Wait…<i><b style="animation-duration:2s"></b></i></div>'
-        : md === 'cream' ? (creamFell ? '<div class="sub">🍨 Oh no! 3 wrong in a row – a scoop fell!</div>' : `<div class="sub">⚠️ ${3 - creamWrong} more wrong in a row = a scoop falls!</div>`)
+        : md === 'cream' ? (creamFell ? `<div class="sub"><img class="frogi" src="${artUrl('fr-chew')}" alt="🐸"> Oh no! A frog ate one scoop!</div>` : `<div class="sub"><img class="frogi" src="${artUrl('fr-sit')}" alt="🐸"> The frog is waiting… careful!</div>`)
         : md === 'boss' ? `<div class="sub">💚 The boss heals +${BOSS_HEAL}!</div>`
         : md === 'tug' ? '<div class="anchor"><span>😵</span> You slipped! Wait…<i><b style="animation-duration:2s"></b></i></div>'
         : md === 'lava' ? '<div class="sub">🌋 The lava jumps up!</div>'
@@ -1960,8 +1967,8 @@ function playerGame(pin) {
     // ⏱️ đồng hồ trong tab (đổi chữ tại chỗ, không dựng lại nút → không nuốt cú bấm)
     const tm = te.querySelector('.etm'); if (tm && ph) { const x = ph.build ? `👾 in ${fmtTime(ph.left)}` : `🔨 in ${fmtTime(ph.left - BUILD_MS)}`; if (tm.textContent !== x) tm.textContent = x; }
     const mine = { ...myInfo(), id: me, eco }, list = playersOf(game).map(p => p.id === me ? mine : p);
-    if (shop) sceneOf($('#ecotop'), ShopStreet, { solo: me, minH: 150, maxH: 170, reserve: 9999 })?.update(list);
-    else sceneOf($('#ecotop'), DefendField, { solo: me, minH: 230, maxH: 230, reserve: 9999 })?.update(list, game.startedAt, game.duration, ecoTab === 'build' ? ecoSpot || (ecoFlash && now < ecoFlash.until ? ecoFlash : null) : null);
+    if (shop) sceneOf($('#ecotop'), ShopStreet, { solo: me, minH: 150, maxH: 170, reserve: 9999, fit: !!$('.pplay.split') })?.update(list);
+    else sceneOf($('#ecotop'), DefendField, { solo: me, minH: 230, maxH: 230, reserve: 9999, fit: !!$('.pplay.split') })?.update(list, game.startedAt, game.duration, ecoTab === 'build' ? ecoSpot || (ecoFlash && now < ecoFlash.until ? ecoFlash : null) : null);
     const ps = $('#pscore'); if (ps && ps.textContent !== `🪙 ${eco.cash}`) ps.textContent = `🪙 ${eco.cash}`;
     const pn = $('#ecopane'); if (!pn || ecoTab === 'q') return;
     const sig = JSON.stringify([ecoTab, eco.cash, eco.stock, eco.up, (eco.q || []).map(c => [c.id, c.d.length]), eco.walls, eco.towers, eco.house, eco.res?.k, ecoSel, ecoSpot, eco.spells, eco.rep, waveNo(game.startedAt, now)]);
@@ -2236,6 +2243,23 @@ function playerGame(pin) {
       <div class="targets">${opts.map(o => `<button class="target" data-id="${esc(o.id)}"><span>${o.avatar}</span>${esc(o.name)}<b>🪙 ${o.score}</b></button>`).join('')}</div>`;
     sfx('chests');
     stage.querySelectorAll('.target').forEach(b => b.onclick = () => send(b.dataset.id));
+  }
+  // 📱 nửa trên điện thoại: PSOLO = chỉ nhân vật của em (camera phóng to vào em), PGROUP = cả lớp chung 1 cảnh
+  function phoneScene(list) {
+    const el = $('#pscene'); if (!el) return;
+    const md = modeOf(), mine = list.filter(p => p.id === me), o = { fit: true, solo: me, sfx: () => {} };
+    if (md === 'cream') sceneOf(el, CreamShop, o)?.update(list);
+    else if (md === 'animal') sceneOf(el, AnimalRace, o)?.update(mine, GOAL);
+    else if (md === 'boss') { const bi = bossInfo(game, list); if (bi) { const ch = game.boss?.ch || null, got = ch?.st === 'on' ? list.reduce((s, p) => s + (p.right || 0), 0) - ch.from : 0;
+      sceneOf(el, BossFight, o)?.update({ ...bi, e: bi.done ? '🏆' : bi.boss.e, name: bi.boss.name, ch, got }, mine); } }
+    else if (md === 'fish') sceneOf(el, FishLake, o)?.update(mine, game.fish, api.now());
+    else if (md === 'treasure') sceneOf(el, TreasureCove, o)?.update(mine);
+    else if (md === 'bomb') sceneOf(el, BombParty, o)?.update(list, game.bomb, game.result);
+    else if (md === 'tug') sceneOf(el, TugWar, o)?.update(list, tugInfo(game, list), game.result);
+    else if (md === 'lava') sceneOf(el, LavaTower, o)?.update(list, lavaInfo(game, list), game.result);
+    else if (md === 'king') sceneOf(el, KingHill, o)?.update(list, game.king, game.result);
+    else if (md === 'land') sceneOf(el, LandMap, o)?.update(list, game.land, api.now());
+    else if (md === 'survival') sceneOf(el, SurvivalStage, o)?.update(list, game.round);
   }
   function stripRender(list) {
     const el = $('#pstrip'); if (!el) return;

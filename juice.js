@@ -174,7 +174,7 @@ export function titlesHtml(ts, esc, mine = null) {
 // ---------- C1 (cô 18/12 "giao diện dễ hình dung"): luật chơi = 3 bước bằng hình, ở sảnh chờ + thẻ mở màn ----------
 // bước 1 luôn là "Answer right" (thẻ câu hỏi vẽ bằng CSS); i = tên art/*.webp, e = emoji khi không có tranh
 const RULES = {
-  cream: [{ i: 'ic-s3', t: '+1 scoop' }, { i: 'ic-crown', t: 'Tallest wins' }],
+  cream: [{ i: 'ic-s3', t: '+1 scoop' }, { i: 'fr-chew', t: 'Wrong = frog eats 1' }, { i: 'ic-crown', t: 'Tallest wins' }],
   animal: [{ i: 'an-9', t: 'Run 1 step' }, { i: 'trophy', t: 'First to finish' }],
   race: [{ e: '🚢', t: 'Sail 1 step' }, { i: 'ui-chest', t: 'Reach the island' }],
   boss: [{ i: 'sk0', t: 'Hit the boss' }, { i: 'boss1', t: 'Beat 3 bosses' }],
