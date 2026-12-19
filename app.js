@@ -1,9 +1,9 @@
 import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
 import { SeaRace } from './race2d.js?v=2';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, DuelArena, flavourOf, artUrl } from './scenes2d.js?v=25';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, DuelArena, flavourOf, artUrl } from './scenes2d.js?v=26';
 import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=4';
-import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, STARTER } from './eco.js?v=7';
+import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, BUILD_MS, autoSpot } from './eco.js?v=8';
 
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -88,7 +88,7 @@ const MODE_SHORT = { shop: 'Serve your customers · 15 min', defend: 'Build wall
 const modeCard = k => `<button data-mode="${k}" class="mcard"><img src="art/mode-${k}.webp?v=1" alt="" onerror="this.style.visibility='hidden'"><span class="mt">${esc(MODES[k].replace(/^\S+\s/, ''))}</span><span class="md">${esc(MODE_SHORT[k] || '')}</span></button>`;
 const MODE_HINT = {
   shop: 'Right answer → +3 ice-cream scoops. Customers come and order (pictures). Tap the right flavours to serve them → 🪙 coins (fast = tip!). Buy upgrades: bigger scoops, new flavours, comfy chairs, a big sign. Most coins wins! (best 12–15 min)',
-  defend: 'Right answer → +10 🪙 (3 in a row = +20). Monsters walk along the winding road to your 🏠. Tap a ⭕ spot next to the road to build a tower (arrows, cannonballs, magic) – a spot at a bend can shoot two roads! Tap a road post to put a fence across the road – monsters must stop and break it while your towers shoot. More expensive = stronger. Every 2 minutes more monsters come; the LAST wave has a 👑 BOSS! Monsters that get in hurt your 🏠 house. Beat monsters = 🪙. Most coins wins! (best 15 min)',
+  defend: 'Right answer → +10 🪙 (3 in a row = +20). Monsters walk along the winding road to your 🏠. Tap a ⭕ spot next to the road to build a tower (arrows, cannonballs, magic) – a spot at a bend can shoot two roads! Tap a road post to put a fence across the road – monsters must stop and break it while your towers shoot. More expensive = stronger. Every 2 minutes more monsters come: 1:30 📝 answer for 🪙, then 0:30 🔨 BUILD TIME (the game opens Build for you – you can go back and answer). Tap a Buy button without a spot → it is built next to your 🏠. The LAST wave has a 👑 BOSS! Monsters that get in hurt your 🏠 house. Beat monsters = 🪙. Most coins wins! (best 15 min)',
   animal: 'Right answer → your animal runs 1 step. 3 in a row = 🥕 carrot boost (+2). First to the finish line wins!',
   cream: 'Right answer → +1 ice-cream scoop (3 in a row = +2). 3 wrong in a row → one scoop falls! The tallest tower wins.',
   treasure: 'Right answer → pick a chest: points, steal, swap…',
@@ -1540,7 +1540,7 @@ function playerGame(pin) {
   const multOf = () => careful() && modeOf() !== 'treasure' ? (combo >= 6 ? 3 : combo >= 3 ? 2 : 1) : 1;
   const careful = () => MODE_GROUPS[0][2].includes(modeOf());
   const retryOn = () => careful() || !!DECKS[game?.deck]?.retry;
-  let eco = null, ecoTab = 'q', ecoSaveT = null, ecoSel = null, ecoSpot = null, ecoWarn = 0, ecoSig = '';
+  let eco = null, ecoTab = 'q', ecoSaveT = null, ecoSel = null, ecoSpot = null, ecoWarn = 0, ecoSig = '', ecoPh = null, ecoFlash = null;
   const isEco = () => ['shop', 'defend'].includes(modeOf());
   let creamWrong = 0, svKey = '', streak = 0, stripKey = '', bossLvlSeen = null;
   let drKey = '', dState = null, vPad = null, lastGuessFeed = 0, lastPts = 0;
@@ -1924,14 +1924,19 @@ function playerGame(pin) {
   // ----- 🍨 Tiệm kem / 🛡️ Thủ thành (cô 18/12): đúng = nguyên liệu / xu; chơi ở tab Serve / Shop / Build -----
   function ecoStart() {
     eco = ecoNorm(modeOf(), game.players?.[me]?.eco, api.now());
-    if (modeOf() === 'defend' && eco.lw == null) { eco.lw = waveNo(game.startedAt, api.now()); if (!eco.towers.length) eco.towers = STARTER.map(t => ({ ...t })); }
-    ecoTab = 'q'; ecoSel = null; ecoSpot = null; ecoSig = ''; ecoWarn = 0;
+    if (modeOf() === 'defend' && eco.lw == null) eco.lw = waveNo(game.startedAt, api.now());
+    ecoTab = 'q'; ecoSel = null; ecoSpot = null; ecoSig = ''; ecoWarn = 0; ecoPh = null; ecoFlash = null;
     // 🛡️ bấm 1 ô trên bản đồ → mở tab Build cho đúng ô đó
     $('#ecotop').onclick = e => { if (modeOf() !== 'defend') return; const sp = $('#ecotop')._scene?.pick(e.clientX, e.clientY); if (!sp) return;
       ecoSpot = sp; sfx('click'); if (ecoTab !== 'build') { ecoTab = 'build'; ecoShow(); } else ecoRender(); };
     $('#ecotabs').onclick = e => { const b = e.target.closest('.etab'); if (!b) return; ecoTab = b.dataset.t; sfx('click'); ecoShow(); };
     $('#ecopane').onclick = ecoClick;
     ecoSave(true); ecoShow();
+  }
+  // 🛡️ nhịp đợt (cô 19/12): 1:30 📝 làm bài kiếm xu → 0:30 🔨 giờ xây; null = hết đợt (sau boss)
+  function defPhase(now) {
+    const nx = waveNo(game.startedAt, now) + 1; if (!game.startedAt || nx > bossWave(game.duration)) return null;
+    const left = waveAt(game.startedAt, nx) - now; return { nx, left, build: left <= BUILD_MS };
   }
   function ecoSave(now) {
     clearTimeout(ecoSaveT);
@@ -1949,11 +1954,14 @@ function playerGame(pin) {
     const shop = modeOf() === 'shop', now = api.now();
     const tabs = shop ? [['q', '📝 Answer', `🍨 ${eco.stock}`], ['serve', '🍦 Serve', eco.q.length ? String(eco.q.length) : ''], ['up', '🛒 Shop', `🪙 ${eco.cash}`]]
       : [['q', '📝 Answer', ''], ['build', '🔨 Build', `🪙 ${eco.cash}`]];
-    const th = tabs.map(([k, t, b]) => `<button data-t="${k}" class="etab ${ecoTab === k ? 'on' : ''} ${k === 'serve' && eco.q.length && ecoTab !== 'serve' ? 'ping' : ''}">${t}${b ? `<i>${b}</i>` : ''}</button>`).join('');
+    const ph = shop ? null : defPhase(now);
+    const th = tabs.map(([k, t, b]) => `<button data-t="${k}" class="etab ${ecoTab === k ? 'on' : ''} ${k === 'serve' && eco.q.length && ecoTab !== 'serve' ? 'ping' : ''} ${k === 'build' && ph?.build ? 'hurry' : ''}">${t}${b ? `<i>${b}</i>` : ''}${ph && (k === 'build') === ph.build ? '<em class="etm"></em>' : ''}</button>`).join('');
     const te = $('#ecotabs'); if (te._h !== th) { te._h = th; te.innerHTML = th; }
+    // ⏱️ đồng hồ trong tab (đổi chữ tại chỗ, không dựng lại nút → không nuốt cú bấm)
+    const tm = te.querySelector('.etm'); if (tm && ph) { const x = ph.build ? `👾 in ${fmtTime(ph.left)}` : `🔨 in ${fmtTime(ph.left - BUILD_MS)}`; if (tm.textContent !== x) tm.textContent = x; }
     const mine = { ...myInfo(), id: me, eco }, list = playersOf(game).map(p => p.id === me ? mine : p);
     if (shop) sceneOf($('#ecotop'), ShopStreet, { solo: me, minH: 150, maxH: 170, reserve: 9999 })?.update(list);
-    else sceneOf($('#ecotop'), DefendField, { solo: me, minH: 230, maxH: 230, reserve: 9999 })?.update(list, game.startedAt, game.duration, ecoTab === 'build' ? ecoSpot : null);
+    else sceneOf($('#ecotop'), DefendField, { solo: me, minH: 230, maxH: 230, reserve: 9999 })?.update(list, game.startedAt, game.duration, ecoTab === 'build' ? ecoSpot || (ecoFlash && now < ecoFlash.until ? ecoFlash : null) : null);
     const ps = $('#pscore'); if (ps && ps.textContent !== `🪙 ${eco.cash}`) ps.textContent = `🪙 ${eco.cash}`;
     const pn = $('#ecopane'); if (!pn || ecoTab === 'q') return;
     const sig = JSON.stringify([ecoTab, eco.cash, eco.stock, eco.up, (eco.q || []).map(c => [c.id, c.d.length]), eco.walls, eco.towers, eco.house, eco.res?.k, ecoSel, ecoSpot, eco.spells, eco.rep, waveNo(game.startedAt, now)]);
@@ -1995,7 +2003,12 @@ function playerGame(pin) {
         <button class="buy" data-${isW ? 'w' : 't'}="${kind}" ${can ? '' : 'disabled'}>${lab}</button>${sl.ok && sl.cur ? '<em>replaces it</em>' : ''}</div>`;
     };
     const ts = towerList(eco.towers), ws = wallList(eco.walls), here = sp ? (isW ? ws.find(w => w.s === sp.s) : ts.find(t => t.s === sp.s)) : null;
-    const spotHtml = !sp ? `<div class="defnote tapmap">👆 <b>Tap the map!</b><br>⭕ = tower spot (next to the road) · 🪵 posts = fence spot (across the road)<br><small>Towers at a bend shoot two roads. Put a fence where your towers can shoot.</small></div>`
+    // chưa chọn ô: mua nhanh → tự đặt ở ô trống gần nhà nhất
+    const qcard = (w, kind, X) => { const s = autoSpot(eco, w, kind), can = s != null && eco.cash >= X.c;
+      return `<div class="ucard">${img(X.img)}<b>${X.name}</b><small>${w ? `❤️ ${X.hp}` : `⚔️ ${X.dmg} · ${X.txt}`}</small><button class="buy" data-q${w ? 'w' : 't'}="${kind}" ${can ? '' : 'disabled'}>${s == null ? 'Full' : `🪙 ${X.c}`}</button></div>`; };
+    const spotHtml = !sp ? `<div class="defnote tapmap">👆 <b>Tap the map</b> to choose a spot – or just buy here: we build it next to your 🏠<br><small>Towers at a bend shoot two roads!</small></div>
+        <div class="bsub">🏹 Towers</div><div class="ugrid three">${Object.entries(DEF.TOWERS).map(([kk, X]) => qcard(false, kk, X)).join('')}</div>
+        <div class="bsub">🧱 Fences (across the road)</div><div class="ugrid three">${Object.entries(DEF.WALLS).map(([kk, X]) => qcard(true, kk, X)).join('')}</div>`
       : `<div class="bhead">${isW ? '🧱 Fence spot' : '🏹 Tower spot'} ${sp.s + 1} <small>${here ? (isW ? `now: ${DEF.WALLS[here.k].name} ❤️ ${here.hp}/${DEF.WALLS[here.k].hp}` : `now: ${DEF.TOWERS[here.k].name} <span class="lvst">${stars(here.l)}</span>`) : 'empty'}</small> <button class="spx" data-x="1">✖</button></div>
         ${!isW && here ? upHtmlT(here) : ''}
         ${!isW && here ? '<div class="bsub">…or change to a bigger tower (starts at ★):</div>' : ''}
@@ -2040,15 +2053,17 @@ function playerGame(pin) {
       const rc = repairCost(eco.rep);
       if (eco.cash < rc || eco.house >= DEF.HOUSE) return;
       eco.cash -= rc; eco.rep = (eco.rep || 0) + 1; eco.house = Math.min(DEF.HOUSE, eco.house + DEF.REPAIR.hp); sfx('magic'); toast(`🔧 House repaired! 🏠 ${eco.house}`, 1300);
-    } else if (b.dataset.w || b.dataset.t) {
-      const isW = !!b.dataset.w, kind = b.dataset.w || b.dataset.t, X = isW ? DEF.WALLS[kind] : DEF.TOWERS[kind], s = ecoSpot?.s;
-      if (s == null || (ecoSpot.t === 'w') !== isW) return;
+    } else if (b.dataset.w || b.dataset.t || b.dataset.qw || b.dataset.qt) {
+      const quick = !!(b.dataset.qw || b.dataset.qt), isW = !!(b.dataset.w || b.dataset.qw), kind = b.dataset.w || b.dataset.t || b.dataset.qw || b.dataset.qt, X = isW ? DEF.WALLS[kind] : DEF.TOWERS[kind];
+      const s = quick ? autoSpot(eco, isW, kind) : ecoSpot?.s;
+      if (s == null || (!quick && (ecoSpot.t === 'w') !== isW)) return;
       const sl = isW ? wallSlot(eco, kind, s) : towerSlot(eco, kind, s);
       if (!sl.ok || eco.cash < X.c) return;
       eco.cash -= X.c;
       if (isW) eco.walls = [...wallList(eco.walls).filter(w => w.s !== s), { k: kind, hp: X.hp, s }];
       else eco.towers = [...towerList(eco.towers).filter(t => t.s !== s), { k: kind, s }];
-      sfx('magic'); toast(`🔨 ${X.name} built!`, 1300);
+      if (quick) ecoFlash = { t: isW ? 'w' : 't', s, until: api.now() + 2000 };
+      sfx('magic'); toast(quick ? `🔨 ${X.name} built near your 🏠!<br><small>Tap it on the map to level it up.</small>` : `🔨 ${X.name} built!`, quick ? 2000 : 1300);
       if (X.c >= 150) feed(`🔨 ${who(myInfo())} built a ${X.name}!`, null, 'got');
     } else return;
     ecoSave(); ecoRender();
@@ -2076,8 +2091,11 @@ function playerGame(pin) {
       const gone = eco.q.filter(c => now - c.t0 > c.pat);
       if (gone.length) { eco.q = eco.q.filter(c => !gone.includes(c)); eco.lost = (eco.lost || 0) + gone.length; toast('😢 A customer waited too long and left…', 1800); ch = true; }
     } else {
-      const k = waveNo(game.startedAt, now), nx = waveAt(game.startedAt, k + 1);
-      if (nx - now < 10000 && ecoWarn !== k + 1) { ecoWarn = k + 1; toast(k + 1 >= bossWave(game.duration) ? '👑 The BOSS comes in 10 seconds! Build now! 🔨' : `👾 Wave ${k + 1} in 10 seconds! Build now! 🔨`, 2500); sfx('robbed'); }
+      const k = waveNo(game.startedAt, now), nx = waveAt(game.startedAt, k + 1), ph = defPhase(now);
+      // 30 s cuối: tự mở tab Build (em vẫn bấm 📝 Answer quay lại làm bài được)
+      if (ph?.build && ecoPh !== ph.nx) { ecoPh = ph.nx;
+        if (ecoTab === 'q' && ph.left > 5000) { ecoTab = 'build'; ecoSpot = null; ecoShow(); sfx('robbed'); toast(`🔨 BUILD TIME! ${ph.nx >= bossWave(game.duration) ? '👑 The BOSS' : '👾 Wave ' + ph.nx} comes in ${Math.ceil(ph.left / 1000)} s.<br><small>Need more 🪙? Tap 📝 Answer.</small>`, 3000); } }
+      if (nx - now < 10000 && ecoWarn !== k + 1) { ecoWarn = k + 1; if (ecoTab === 'q') toast(k + 1 >= bossWave(game.duration) ? '👑 The BOSS comes in 10 seconds! Build now! 🔨' : `👾 Wave ${k + 1} in 10 seconds! Build now! 🔨`, 2500); sfx('robbed'); }
       // đúng giờ: chụp hàng rào / tháp / nhà → mô phỏng cả trận (cảnh trên điện thoại + màn chiếu phát lại y hệt)
       while (eco.lw < k && now >= waveAt(game.startedAt, eco.lw + 1)) {
         const kk = ++eco.lw, boss = kk >= bossWave(game.duration), pre0 = { walls: eco.walls.map(w => ({ ...w })), towers: eco.towers.map(t => ({ ...t })), house: eco.house, spells: { ...(eco.spells || {}) } }, pre = { ...pre0, hm: hpMul(pre0, kk, eco.res?.fell) };
@@ -2087,6 +2105,8 @@ function playerGame(pin) {
         const bonus = r.dmg ? 0 : 5 * kk, gain = r.gold + bonus;
         eco.cash += gain; if (gain) changeScore(s => s + gain);
         eco.res = { k: kk, boss, pre, dur: r.dur, kills: r.kills, gold: r.gold, bonus, dmg: r.dmg, fell, n: waveInfo(kk, boss, pre.hm).n };
+        // quái vừa tới → về 📝 Answer kiếm xu cho đợt sau (trận đánh vẫn chiếu trên bản đồ)
+        if (ecoTab === 'build' && now - waveAt(game.startedAt, kk) < 4000 && kk < bossWave(game.duration)) { ecoTab = 'q'; ecoSpot = null; ecoShow(); toast('👾 The monsters are here! Watch the map ⬆️<br>📝 Answer now to earn 🪙 for the next wave.', 2600); }
         const wait = Math.max(0, waveAt(game.startedAt, kk) + r.dur * 1000 + 600 - now), me2 = who(myInfo());
         setTimeout(() => {
           toast(fell ? `💥 Your house fell down!<br>It is rebuilt with ${DEF.REBUILD} ❤️. Try towers at the bends!` : r.dmg ? `😬 Wave ${kk}: ${r.kills}/${eco.res.n} monsters beaten · 🏠 −${r.dmg} ❤️<br>+${gain} 🪙 · Try towers at the bends!` : `🛡️ Wave ${kk} stopped! ${r.kills} monsters beaten<br>+${gain} 🪙`, 3200);

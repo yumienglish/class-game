@@ -104,6 +104,9 @@ export function monPos(m) {
   if (DEF.MON[m.m]?.fly) { const a = PATH.pts[0], b = PATH.pts[PATH.pts.length - 1], k = clamp((DEF.GATE_X - m.x) / SPAN, 0, 1); return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, b[0] - a[0], b[1] - a[1]]; }
   return pathAt(distOf(m.x));
 }
+// cô 19/12: bấm mua mà chưa chọn ô → tự đặt vào ô trống gần nhà nhất (theo đường, từ nhà ra cổng)
+export const AUTO_T = MAP.TS.map((p, i) => [i, distNear(p[0], p[1])]).sort((a, b) => b[1] - a[1]).map(a => a[0]);
+export const AUTO_W = MAP.WS.map((p, i) => [i, distNear(p[0], p[1])]).sort((a, b) => b[1] - a[1]).map(a => a[0]);
 // thứ tự ô mặc định (dữ liệu cũ chưa có ô)
 const T_ORDER = [4, 2, 0, 7, 5, 1, 3, 6], W_ORDER = [5, 3, 2, 1, 4, 0];
 
@@ -123,9 +126,11 @@ export const repairCost = n => Math.round(25 * 1.55 ** (n || 0) / 5) * 5;   // 2
 export const defPower = pre => towerList(pre?.towers).reduce((s, t) => s + towerWorth(t), 0) + wallList(pre?.walls).reduce((s, w) => s + DEF.WALLS[w.k].c * Math.min(1, w.hp / DEF.WALLS[w.k].hp), 0);
 export const REF = k => 90 + 150 * (k - 1);
 // fell = nhà vừa sập ở đợt trước → đợt này quái yếu đi 30% (đỡ nản cho em yếu)
-export const hpMul = (pre, k, fell) => Math.round(clamp(1.8 * (defPower(pre) / REF(k)) ** 0.95 * (fell ? 0.7 : 1), fell ? 0.5 : 0.7, 14) * 100) / 100;
-export const STARTER = [{ k: 'archer', s: 4, l: 1 }];   // tháp tặng lúc vào game (ô khúc cua dưới, gần lỗ chuột)   // cân bằng bal3 (em nhanh ~650 🪙/đợt vẫn bị đánh)
+// 19/12 bỏ tháp tặng → 1.6·x^1.05, sàn 0.5 (bal4: mọi mức em ≤1 lần sập, boss vẫn đánh mạnh em nhanh)
+export const hpMul = (pre, k, fell) => Math.round(clamp(1.6 * (defPower(pre) / REF(k)) ** 1.05 * (fell ? 0.7 : 1), fell ? 0.35 : 0.5, 14) * 100) / 100;
 export const waveAt = (startedAt, k) => startedAt + k * DEF.WAVE_MS;
+// cô 19/12: mỗi đợt 2 phút = 1:30 làm bài kiếm xu + 0:30 cuối giờ xây (tự nhảy sang tab Build, vẫn quay lại làm bài được)
+export const BUILD_MS = Math.round(DEF.WAVE_MS / 4);
 export const waveNo = (startedAt, now) => startedAt ? Math.max(0, Math.floor((now - startedAt) / DEF.WAVE_MS)) : 0; // số đợt đã tới
 export const bossWave = durSec => Math.max(1, Math.floor((durSec * 1000 - 30000) / DEF.WAVE_MS)); // đợt cuối còn ≥30 s trước giờ hết
 // quái đợt k: 5, 8, 11 … con + chuột chũi 1 + ⌊k/2⌋; goblin từ đợt 2, dơi từ đợt 2, ogre từ đợt 3; đợt boss thêm Vua Rồng đi sau cùng
@@ -223,6 +228,13 @@ export function wallSlot(e, kind, s) {
   const ws = wallList(e.walls), cur = ws.find(w => w.s === s);
   if (cur) return DEF.WALLS[kind].hp > cur.hp ? { ok: true, cur: cur.k, hp: cur.hp } : { ok: false, cur: cur.k, hp: cur.hp, why: 'strong' };
   return ws.length < DEF.MAX_WALLS ? { ok: true } : { ok: false, why: 'full' };
+}
+
+// ô tự chọn cho món kind (null = hết chỗ trống)
+export function autoSpot(e, isW, kind) {
+  const order = isW ? AUTO_W : AUTO_T, used = new Set((isW ? wallList(e.walls) : towerList(e.towers)).map(x => x.s));
+  for (const s of order) if (!used.has(s) && (isW ? wallSlot(e, kind, s) : towerSlot(e, kind, s)).ok) return s;
+  return null;
 }
 
 // Firebase làm mất mảng rỗng / biến mảng thành object → chuẩn hoá lại

@@ -1,5 +1,5 @@
 // 🐙 Boss / 💣 Bom / 🪢 Kéo co – cảnh 2D vẽ bằng canvas cho màn chiếu của cô (cùng kiểu race2d.js)
-import { DEF, MAP, PATH, DIG_PT, pathAt, towerList, wallList, tStat, waveNo, waveAt, bossWave, WaveSim, underground } from './eco.js?v=7';
+import { DEF, MAP, PATH, DIG_PT, pathAt, towerList, wallList, tStat, waveNo, waveAt, bossWave, WaveSim, underground } from './eco.js?v=8';
 const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 const FONT = '"Lilita One","Baloo 2",system-ui,sans-serif', FW = 400;
 const PAL = ['#ff4d6d', '#14b8a6', '#ff9f1c', '#5b6cff', '#c04cfd', '#2fbf4a', '#ff6b35', '#1e90ff', '#e84393', '#00a6a6', '#f4c20d', '#8e5cff'];

@@ -191,3 +191,7 @@ body.defmode .hplay > .sub, body.defmode .htitle { color: #fff; text-shadow: 0 2
 .upbox .upb { flex: 1 1 100%; font-size: 1.1rem; }
 .upbox .upb br { display: none; }
 .upbox .upb::before { content: ''; }
+/* 🛡️ đồng hồ trong tab (cô 19/12: 1:30 làm bài → 0:30 giờ xây) */
+.etab .etm { display: block; font-style: normal; font-family: Nunito, sans-serif; font-weight: 900; font-size: .78rem; color: #6b3f1d; opacity: .85; }
+.etab.hurry { animation: tabping 1s infinite; }
+.etab.hurry .etm { color: #fff; background: #ef4444; border-radius: 99px; padding: 0 8px; margin: 2px auto 0; width: max-content; opacity: 1; }
