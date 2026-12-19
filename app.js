@@ -2183,9 +2183,9 @@ function playerGame(pin) {
     const pick = msg => {
       const L = game.land; if (!L || $('#stage') !== stage) return nextQuestion();
       phase = 'target';
-      const now = api.now(), C = landCells(L), col = landColors(playersOf(game)), opt = landOptions(L, me, now), N = L.cw * L.ch;
-      stage.innerHTML = `<div class="msg good">${msg || '✅ Correct!'} Tap a <b>glowing</b> square to take it${left > 1 ? ' (2 squares!)' : ''} 👇</div>
-        <div class="lmap" style="--cw:${L.cw}">${Array.from({ length: N }, (_, i) => { const c = C[i], sh = c && now - (c.t || 0) < LAND_SHIELD; return `<button class="lc ${opt.has(i) ? 'ok' : ''} ${c?.o === me ? 'mine' : ''} ${sh ? 'sh' : ''}" data-i="${i}" style="${c ? `background:${col[c.o] || '#999'}` : ''}" ${opt.has(i) ? '' : 'disabled'}></button>`; }).join('')}</div>`;
+      const now = api.now(), C = landCells(L), ps = playersOf(game), col = landColors(ps), av = Object.fromEntries(ps.map(p => [p.id, p.avatar])), opt = landOptions(L, me, now), N = L.cw * L.ch;
+      stage.innerHTML = `<div class="msg good">${msg || '✅ Correct!'} Tap a <b>glowing</b> square${left > 1 ? ' (2 squares!)' : ''}: <b>＋</b> free · ⚔️ steal 👇</div>
+        <div class="lmap lm2" style="--cw:${L.cw}">${Array.from({ length: N }, (_, i) => { const c = C[i], sh = c && now - (c.t || 0) < LAND_SHIELD, ok = opt.has(i); return `<button class="lc ${ok ? 'ok' : ''} ${c?.o === me ? 'mine' : ''} ${sh ? 'sh' : ''} ${c ? 'own' : ''}" data-i="${i}" style="${c ? `background:${col[c.o] || '#999'}` : ''}" ${ok ? '' : 'disabled'}>${c ? `<i>${av[c.o] || ''}</i>` : ''}${ok ? `<b>${c ? '⚔️' : '＋'}</b>` : ''}${sh ? '<u>🛡️</u>' : ''}</button>`; }).join('')}</div>`;
       sfx('chests');
       stage.querySelectorAll('.lc.ok').forEach(b => b.onclick = async () => {
         if (phase !== 'target') return;
