@@ -4,6 +4,10 @@ const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-seri
 const FONT = '"Baloo 2",system-ui,sans-serif';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
+// tranh (art/*.webp): con vật lái thuyền, rương báu, vẹt, vương miện
+const ART = new Map(), ANIMALS = ['🐱', '🐶', '🐼', '🦊', '🐸', '🐵', '🐧', '🐰', '🐯', '🦄', '🐙', '🐲', '🦖', '🐝', '🦉', '🐨'];
+const art = n => { let im = ART.get(n); if (!im) { im = new Image(); im.src = `art/${n}.webp?v=2`; ART.set(n, im); } return im.complete && im.naturalWidth ? im : null; };
+['ui-chest', 'ui-parrot', 'crown', ...ANIMALS.map((_, i) => 'an-' + i)].forEach(art);
 
 // màu buồm cố định theo thứ tự vào phòng (giáo viên và học sinh thấy giống nhau)
 export function shipColors(list) {
@@ -58,6 +62,7 @@ export class SeaRace {
     [...this.ships.keys()].forEach(id => { if (!seen.has(id)) this.ships.delete(id); });
     const top = Math.max(0, ...list.map(p => p.score));
     this.leader = top > 0 ? list.find(p => p.score === top)?.id : null;
+    this.rank = {}; [...list].filter(p => p.score > 0).sort((a, b) => b.score - a.score).forEach((p, i, a) => { this.rank[p.id] = i && a[i - 1].score === p.score ? this.rank[a[i - 1].id] : i + 1; });
     const ord = byJoin.map(p => p.id).join('|');
     if (ord !== this.order.join('|')) { this.order = byJoin.map(p => p.id); this.resize(); }
   }
@@ -79,7 +84,7 @@ export class SeaRace {
   geo() {
     const W = this.w, H = this.h, sky = this.skyH();
     const dock = this.track ? 26 : clamp(W * .13, 96, 190), isl = this.track ? 62 : clamp(W * .11, 90, 170);
-    const S = this.track ? (H - sky) * .66 : this.laneH * .66;
+    const S = this.track ? Math.min((H - sky) * .66, W * .2) : this.laneH * .66;
     return { W, H, sky, dock, isl, x0: dock + S * .55 + 8, xF: W - isl - 10 - S * .2 };
   }
   pos(s) {
@@ -87,7 +92,8 @@ export class SeaRace {
     const x = G.x0 + (G.xF - G.x0) * k;
     if (this.track) {
       const mine = s.id === this.me || !this.me;
-      return { x, y: G.sky + (this.h - G.sky) * (mine ? .74 : .5), size: mine ? (this.h - G.sky) * .66 : (this.h - G.sky) * .42 };
+      const S = Math.min((this.h - G.sky) * .66, this.w * .2);
+      return { x, y: G.sky + (this.h - G.sky) * (mine ? .78 : .55), size: mine ? S : S * .64 };
     }
     return { x, y: G.sky + this.laneH * (s.ly + .74) + 4, size: this.laneH * .66 };
   }
@@ -233,6 +239,7 @@ export class SeaRace {
       while (g.measureText(s.name).width > w - 12 && fs > 11) { fs--; g.font = `800 ${fs}px ${FONT}`; }
       g.globalAlpha = s.online === false ? .45 : 1;
       g.fillText(s.name, 8 + w / 2, y + 2);
+      const rk = this.rank?.[id]; if (rk && rk <= 3) this.emoji(['🥇', '🥈', '🥉'][rk - 1], 12, y - h / 2 + 4, clamp(h * .42, 14, 26));
       g.globalAlpha = 1; g.textBaseline = 'alphabetic';
     });
   }
@@ -251,11 +258,12 @@ export class SeaRace {
     for (let y = sky; y <= H; y += 10) { const x = sx - 3 + Math.sin(y * .05) * 7 + Math.sin(t * 3 + y * .2) * 2; y === sky ? g.moveTo(x, y) : g.lineTo(x, y); }
     g.stroke();
     const cx = sx + (W - sx) / 2, mid = sky + (H - sky) / 2, sc = this.track ? .55 : clamp((H - sky) / 260, .7, 1.5);
-    if (this.track) { this.emoji('💰', cx, mid + 8, 30); this.emoji('🏴‍☠️', cx + 4, mid - 22, 22); return; }
+    if (this.track) { this.pic('ui-chest', cx, mid + 24, 34) || this.emoji('💰', cx, mid + 8, 30); this.emoji('🏴‍☠️', cx + 4, mid - 22, 22); return; }
     this.palm(cx + isl * .12, mid - 40 * sc, sc);
     if (H - sky > 260) this.palm(cx - isl * .2, H - 30 * sc, sc * .85);
     // rương báu + lấp lánh
-    this.emoji('💰', cx - isl * .05, mid + 34 * sc, 46 * sc);
+    this.pic('ui-chest', cx - isl * .05, mid + 62 * sc, 70 * sc) || this.emoji('💰', cx - isl * .05, mid + 34 * sc, 46 * sc);
+    const pk = (t * .07) % 1, px = sx - pk * (W * .5), py = sky + (H - sky) * .12 + Math.sin(t * 2.2) * 10; if (pk < .9) this.pic('ui-parrot', px, py, 40 * sc, { flip: true, rot: Math.sin(t * 9) * .08 });
     for (let i = 0; i < 4; i++) { const a = (Math.sin(t * 4 + i * 1.7) + 1) / 2; this.emoji('✨', cx - isl * .05 + Math.cos(i * 1.6) * 30 * sc, mid + 20 * sc + Math.sin(i * 2.1) * 22 * sc, 18 * sc * (.6 + a * .6)); }
     // cờ cướp biển
     const fx = sx + 14, fy = sky + 16;
@@ -295,9 +303,11 @@ export class SeaRace {
     g.fillStyle = '#fffaf0'; g.fill(); g.stroke();
     g.fillStyle = s.color; g.beginPath(); g.moveTo(-S * .02, -S * .95); g.lineTo(S * .18, -S * .9 + Math.sin(t * 7) * 2); g.lineTo(-S * .02, -S * .85); g.fill();
     g.restore();
-    const ax = x + S * .13, ay = y + bob - S * .53;
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(ax, ay, S * .2, 0, 7); g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(0,0,0,.2)'; g.stroke();
-    this.emoji(s.avatar || '🙂', ax, ay + S * .01, S * .27);
+    const ax = x + S * .13, ay = y + bob - S * .53, ai = ANIMALS.indexOf(s.avatar), hop = s.moving ? Math.abs(Math.sin(t * 9)) * S * .06 : 0;
+    if (!(ai >= 0 && this.pic('an-' + ai, x + S * .16, y + bob - S * .02 - hop, S * .62))) {
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(ax, ay, S * .2, 0, 7); g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(0,0,0,.2)'; g.stroke();
+      this.emoji(s.avatar || '🙂', ax, ay + S * .01, S * .27);
+    }
     g.save(); g.translate(x, y + bob); g.rotate(s.tilt + Math.sin(t * 2.2 + s.lane) * .035);
     // thân thuyền
     g.beginPath(); g.moveTo(-S * .5, -S * .12); g.lineTo(S * .56, -S * .12); g.quadraticCurveTo(S * .42, S * .2, S * .3, S * .24); g.lineTo(-S * .38, S * .24); g.quadraticCurveTo(-S * .48, S * .1, -S * .5, -S * .12); g.closePath();
@@ -315,7 +325,7 @@ export class SeaRace {
       g.lineWidth = 2; g.strokeStyle = s.color; g.stroke();
       g.fillStyle = mine ? '#fff' : '#2b1a10'; g.textAlign = 'center'; g.fillText(lbl, bx, by + fs * .28);
     }
-    if (s.id === this.leader && !this.track) this.emoji('👑', x - S * .03, y + bob - S * 1.08, S * .3);
+    if (s.id === this.leader && !this.track) this.pic('crown', x + S * .16, y + bob - S * .6, S * .3, { rot: Math.sin(t * 2.5) * .08 }) || this.emoji('👑', x - S * .03, y + bob - S * 1.08, S * .3);
     g.globalAlpha = 1;
   }
   storm(p, f) {
@@ -339,6 +349,10 @@ export class SeaRace {
       g.lineWidth = p.size * .11; g.beginPath(); g.moveTo(bx, by); g.quadraticCurveTo(bx + w, by - h * .6, bx - w * .6, by - h); g.stroke();
       g.fillStyle = '#e7c6ff'; for (let j = 1; j < 4; j++) { g.beginPath(); g.arc(bx + w * .4 * (j / 4), by - h * j / 4.5, p.size * .022, 0, 7); g.fill(); }
     });
+  }
+  pic(n, x, y, h, o = {}) { // neo giữa-đáy
+    const im = art(n); if (!im) return false; const g = this.g, w = im.naturalWidth * h / im.naturalHeight;
+    g.save(); g.translate(x, y); if (o.rot) g.rotate(o.rot); if (o.flip) g.scale(-1, 1); g.drawImage(im, -w / 2, -h, w, h); g.restore(); return true;
   }
   emoji(e, x, y, size) {
     const g = this.g; g.font = `${Math.max(6, size)}px ${EMOJI}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e, x, y); g.textBaseline = 'alphabetic';
