@@ -192,6 +192,40 @@ body.defmode .hplay > .sub, body.defmode .htitle { color: #fff; text-shadow: 0 2
 .upbox .upb br { display: none; }
 .upbox .upb::before { content: ''; }
 /* 🛡️ đồng hồ trong tab (cô 19/12: 1:30 làm bài → 0:30 giờ xây) */
-.etab .etm { display: block; font-style: normal; font-family: Nunito, sans-serif; font-weight: 900; font-size: .78rem; color: #6b3f1d; opacity: .85; }
+/* cô 19/12 tối: tab 1 dòng, thấp (Answer · Build) */
+.etab { flex-direction: row; justify-content: center; flex-wrap: nowrap; white-space: nowrap; gap: 0 6px; font-size: 1rem; padding: 4px 4px; border-width: 2px; border-radius: 12px; box-shadow: 0 3px 0 #6b3f1d; line-height: 1.2; }
+.etab.on { box-shadow: 0 1px 0 #6b3f1d; }
+.etab i { font-size: .8rem; }
+.etab .etm { font-style: normal; font-family: Nunito, sans-serif; font-weight: 900; font-size: .78rem; color: #6b3f1d; opacity: .85; }
 .etab.hurry { animation: tabping 1s infinite; }
-.etab.hurry .etm { color: #fff; background: #ef4444; border-radius: 99px; padding: 0 8px; margin: 2px auto 0; width: max-content; opacity: 1; }
+.etab.hurry .etm { color: #fff; background: #ef4444; border-radius: 99px; padding: 0 7px; opacity: 1; }
+/* 🛡️ tab Build gọn: 1 dòng nhà + mỗi loại 1 hàng 3 thẻ-nút */
+.ecopane:has(.dfb) { padding: 6px; }
+.dfb { display: flex; flex-direction: column; gap: 6px; }
+.dtop { display: flex; align-items: center; gap: 6px; font-weight: 900; color: #6b3f1d; }
+.dtop .hbar { flex: 1; min-width: 40px; height: 12px; border-radius: 9px; background: #e5e7eb; overflow: hidden; border: 2px solid #6b3f1d; }
+.dtop .hbar b { display: block; height: 100%; background: #22c55e; }
+.dtop .hbar b.mid { background: #f59e0b; } .dtop .hbar b.low { background: #ef4444; }
+.dtop .buy.rep { width: auto; margin: 0; padding: 2px 8px; font-size: .9rem; border-width: 2px; box-shadow: 0 2px 0 #6b3f1d; }
+.dtop .dw { font-family: 'Lilita One', sans-serif; font-weight: 400; font-size: .9rem; background: #fff7e6; border: 2px solid #e3c9a6; border-radius: 99px; padding: 1px 8px; white-space: nowrap; }
+.dtop .dw.boss { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+.dhead { display: flex; align-items: center; gap: 6px; font-family: 'Lilita One', sans-serif; color: #4a2a12; font-size: 1.05rem; background: #fff7d6; border: 2px solid #f59e0b; border-radius: 12px; padding: 3px 6px; }
+.dhead small { font: 800 .8rem Nunito, sans-serif; color: #8a5a2b; }
+.dhead .buy.upb { width: auto; margin: 0 0 0 auto; padding: 3px 10px; font-size: .95rem; border-width: 2px; box-shadow: 0 2px 0 #6b3f1d; white-space: nowrap; }
+.dhead .maxl { margin-left: auto; color: #b45309; }
+.dhead .spx { border: 0; background: #f3e1c7; color: #6b3f1d; border-radius: 10px; font-size: .9rem; padding: 3px 9px; cursor: pointer; }
+.dhead > .spx:nth-child(2) { margin-left: auto; }
+.drow { display: grid; grid-template-columns: 28px repeat(3, 1fr); gap: 6px; }
+.drow .dl { display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 1.25rem; line-height: 1; }
+.drow .dl small { font: 900 .62rem Nunito, sans-serif; color: #8a5a2b; margin-top: 3px; }
+.dcard { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; background: #fff; border: 2px solid #6b3f1d; border-radius: 14px; box-shadow: 0 3px 0 #6b3f1d;
+  cursor: pointer; font-family: 'Lilita One', sans-serif; color: #4a2a12; min-width: 0; }
+.dcard img { height: 40px; width: auto; max-width: 100%; object-fit: contain; }
+.dcard .spe { font-size: 1.8rem; line-height: 40px; height: 40px; }
+.dcard .nm { font-size: .85rem; line-height: 1; }
+.dcard .pr { font-size: .9rem; line-height: 1.2; background: linear-gradient(#ffd75e, #ffb627); border-radius: 8px; padding: 0 6px; white-space: nowrap; }
+.dcard:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #6b3f1d; }
+.dcard:disabled { border-color: #cbbfb2; box-shadow: none; cursor: default; }
+.dcard:disabled img, .dcard:disabled .spe { opacity: .5; filter: grayscale(.5); }
+.dcard:disabled .pr { background: #e8e2da; color: #9b8f84; }
+.dcard.here { border-color: #16a34a; } .dcard.here img { opacity: 1; filter: none; } .dcard.here .pr { background: #bbf7d0; color: #166534; }
