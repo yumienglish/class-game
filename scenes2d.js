@@ -113,9 +113,16 @@ export class Scene {
       const s = x.size * pop, y = x.y - easeOut(k) * x.rise;
       g.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
       if (x.star) { g.fillStyle = x.star; this.star(x.x, y - s * 0.3, s * 1.25, 0, 12, 0.62); }
-      g.font = `${FW} ${s}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineJoin = 'round'; g.lineWidth = Math.max(4, s * 0.16); g.strokeStyle = x.stroke; g.strokeText(x.txt, x.x, y);
-      g.fillStyle = x.c; g.fillText(x.txt, x.x, y);
+      // QA 20/12: chữ bay vẽ sẵn 1 lần (ở cỡ lớn nhất ×1.2) rồi drawImage co giãn – strokeText chữ + emoji mỗi khung làm King of the hill còn 20 fps trên máy chậm
+      let c = x._spr; const T = g.getTransform(), dpr = Math.min(3, Math.max(1, Math.round(Math.hypot(T.a, T.b) * 4) / 4));
+      if (!c || c._dpr !== dpr) {
+        const S = x.size * 1.2, lw = Math.max(4, S * 0.16), font = `${FW} ${S}px ${FONT}`; c = document.createElement('canvas'); const q = c.getContext('2d'); q.font = font;
+        const w = Math.ceil(q.measureText(x.txt).width + lw * 2 + 6), h = Math.ceil(S * 1.5 + lw * 2);
+        c.width = Math.max(1, Math.ceil(w * dpr)); c.height = Math.max(1, Math.ceil(h * dpr)); q.scale(dpr, dpr); q.font = font; q.textAlign = 'center'; q.textBaseline = 'middle';
+        q.lineJoin = 'round'; q.lineWidth = lw; q.strokeStyle = x.stroke; q.strokeText(x.txt, w / 2, h / 2); q.fillStyle = x.c; q.fillText(x.txt, w / 2, h / 2);
+        c._w = w; c._h = h; c._dpr = dpr; x._spr = c;
+      }
+      const f = s / (x.size * 1.2); g.drawImage(c, x.x - (c._w * f) / 2, y - (c._h * f) / 2, c._w * f, c._h * f);
     });
     g.globalAlpha = 1; g.textBaseline = 'alphabetic';
   }
