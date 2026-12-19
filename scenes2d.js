@@ -533,11 +533,19 @@ export class BombParty extends Scene {
     this.list = []; this.cols = {}; this.B = null; this.key = ''; this.prev = null;
     this.bomb = { x: 0, y: 0, fx: 0, fy: 0, k: 1, from: null, rot: 0, drop: 0 };
     this.soot = new Map(); this.hold = new Map(); this.result = null; this.blast = null; this.winT = 0;
-    preloadArt(['bomb', 'ghost', 'boom', 'crown']);
+    preloadArt(['bomb', 'ghost', 'boom', 'crown', ...ANIMALS.map((_, i) => 'an-' + i)]); this.trail = null; this.lastH = null;
     this.stars = Array.from({ length: 40 }, () => ({ x: Math.random(), y: Math.random() * 0.4, p: rnd(0, 6) }));
   }
   geo() { const W = this.w, H = this.h; return { W, H, cx: W / 2, cy: H * 0.6, rx: Math.min(W * 0.38, H * 0.95), ry: H * 0.27, ar: clamp(H * 0.065, 22, 40) }; }
-  seat(i, n) { const G = this.geo(), a = -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(1, n); return { x: G.cx + Math.cos(a) * G.rx, y: G.cy + Math.sin(a) * G.ry }; }
+  seat(i, n) { // chia đều theo chiều dài vòng elip (chia theo góc thì 2 đầu bị chen chúc)
+    const G = this.geo(), key = `${n}|${G.rx | 0}|${G.ry | 0}`;
+    if (this.seatK !== key) {
+      const M = 720, pts = [], cum = [0];
+      for (let k = 0; k <= M; k++) { const a = -Math.PI / 2 + (k * 2 * Math.PI) / M; pts.push([Math.cos(a), Math.sin(a)]); if (k) cum.push(cum[k - 1] + Math.hypot((pts[k][0] - pts[k - 1][0]) * G.rx, (pts[k][1] - pts[k - 1][1]) * G.ry)); }
+      const tot = cum[M]; let k = 0; this.seatA = Array.from({ length: Math.max(1, n) }, (_, j) => { const L = (j * tot) / Math.max(1, n); while (k < M && cum[k + 1] < L) k++; return pts[k]; }); this.seatK = key;
+    }
+    const a = this.seatA[i] || [0, -1]; return { x: G.cx + a[0] * G.rx, y: G.cy + a[1] * G.ry };
+  }
   holderSpot() {
     const G = this.geo(), i = this.list.findIndex(p => p.id === this.B?.holder);
     if (i < 0) return { x: G.cx, y: G.cy };
@@ -563,9 +571,10 @@ export class BombParty extends Scene {
     if (B?.state === 'live') {
       const b = this.bomb;
       if (!prev || prev.endsWith('boom')) { b.fx = G.cx; b.fy = -60; b.drop = 1; if (prev) this.sfx('start'); }
-      else { b.fx = b.x; b.fy = b.y; b.drop = 0; this.sfx('swap'); }
+      else { b.fx = b.x; b.fy = b.y; b.drop = 0; this.sfx('swap'); const T = this.holderSpot(), a = this.list.find(p => p.id === this.lastH), z = this.list.find(p => p.id === B.holder); if (a && z && a.id !== z.id) this.trail = { x0: b.x, y0: b.y, x1: T.x, y1: T.y, t: this.t, txt: `${a.name} ➜ ${z.name}` }; }
       b.k = 0;
     } else if (B?.state === 'boom' && prev) this.explode(B.victim);
+    if (B?.state === 'live') this.lastH = B.holder;
   }
   explode(victim) {
     const b = this.bomb, x = b.x, y = b.y;
@@ -632,9 +641,21 @@ export class BombParty extends Scene {
     const order = this.list.map((p, i) => ({ p, i, s: this.seat(i, n) })).sort((a, b) => a.s.y - b.s.y);
     if (this.blast) { const k = (this.blast.t += 1 / 60) / 0.7; if (k > 1) this.blast = null; else this.pic('boom', this.blast.x, this.blast.y, this.h * (0.3 + 0.5 * easeOut(k)), { ay: 0.5, alpha: k < 0.6 ? 1 : (1 - k) / 0.4, rot: k * 0.3 }); }
     const behind = order.filter(o => o.s.y < this.bomb.y), front = order.filter(o => o.s.y >= this.bomb.y);
+    const tr = this.trail, tk = tr ? (this.t - tr.t) / 1.4 : 1;
+    if (tr && tk < 1) {
+      g.save(); g.globalAlpha = 1 - tk; g.setLineDash([8, 8]); g.lineDashOffset = -this.t * 60; g.strokeStyle = '#ffe28a'; g.lineWidth = 4; g.lineCap = 'round';
+      const mx = (tr.x0 + tr.x1) / 2, my = Math.min(tr.y0, tr.y1) - this.h * 0.22; g.beginPath(); g.moveTo(tr.x0, tr.y0); g.quadraticCurveTo(mx, my, tr.x1, tr.y1); g.stroke(); g.restore();
+      g.globalAlpha = 1 - tk * tk; this.label(mx, (Math.min(tr.y0, tr.y1) + my) / 2, '💣 ' + tr.txt, { size: clamp(this.h * 0.038, 14, 24), bg: 'rgba(40,10,60,.85)', c: '#ffe28a', border: '#ff9f1c', maxW: W * 0.5 }); g.globalAlpha = 1;
+    } else this.trail = null;
     behind.forEach(o => this.seatDraw(o, G));
     this.bombDraw(G);
     front.forEach(o => this.seatDraw(o, G));
+    // bảng nhỏ: số lần chuyền + còn sống / đã nổ (tranh con vật)
+    const fs = clamp(H * 0.04, 14, 24), alive = this.list.filter(p => !(p.booms > 0)), dead = this.list.length - alive.length;
+    if (this.B) this.label(fs * 4.2, fs * 3.3, `💣 Pass #${this.B.n || 1}`, { size: fs, bg: 'rgba(40,10,60,.85)', c: '#ffe28a', border: '#ff9f1c' });
+    this.label(W - fs * 5.6, fs * 3.3, `🙂 ${alive.length} in` + (dead ? `  ·  👻 ${dead} out` : ''), { size: fs, bg: 'rgba(40,10,60,.85)', c: '#fff', border: '#c084fc' });
+    // 5 giây cuối: viền đỏ đập như tim
+    if (this.B?.state === 'live' && this.B.explodeAt - this.now() < 5000) { const a = 0.35 * Math.abs(Math.sin(t * 7)), vg = g.createRadialGradient(cx, H / 2, Math.min(W, H) * 0.35, cx, H / 2, Math.max(W, H) * 0.75); vg.addColorStop(0, 'rgba(255,0,0,0)'); vg.addColorStop(1, `rgba(255,0,0,${a})`); g.fillStyle = vg; g.fillRect(0, 0, W, H); }
   }
   seatDraw({ p, s }, G) {
     const g = this.g, t = this.t, holding = this.B?.state === 'live' && this.B.holder === p.id, soot = this.soot.get(p.id) || 0;
@@ -643,17 +664,18 @@ export class BombParty extends Scene {
       const fy = s.y - r * 0.2 + Math.sin(t * 2.5 + s.x) * r * 0.25;
       g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(s.x, s.y + r * 0.95, r * 0.9, r * 0.25, 0, 0, 7); g.fill();
       if (!this.pic('ghost', s.x, fy + r * 1.1, r * 2.2, { alpha: 0.82, rot: Math.sin(t * 2 + s.x) * 0.08 })) this.emoji('👻', s.x, fy, r * 1.8);
-      this.emoji(p.avatar, s.x + r * 0.75, fy - r * 0.75, r * 0.7);
+      const gi = ANIMALS.indexOf(p.avatar); (gi >= 0 && this.pic('an-' + gi, s.x + r * 0.8, fy - r * 0.35, r * 0.9, { alpha: 0.85 })) || this.emoji(p.avatar, s.x + r * 0.75, fy - r * 0.75, r * 0.7);
       this.label(s.x, s.y + r * 1.55, '👻 ' + p.name, { size: clamp(r * 0.48, 12, 18), maxW: G.W * 0.16, bg: 'rgba(255,255,255,.55)', c: '#4b3b6b' });
       this.label(s.x, s.y + r * 2.3, `🪙 ${p.score}`, { size: clamp(r * 0.4, 11, 15), bg: 'rgba(30,10,50,.5)', c: '#d8c8f0' });
       return;
     }
     if (win) { const gr = g.createRadialGradient(s.x, s.y, r * 0.5, s.x, s.y, r * 2.6); gr.addColorStop(0, 'rgba(255,220,100,.7)'); gr.addColorStop(1, 'rgba(255,220,100,0)'); g.fillStyle = gr; g.beginPath(); g.arc(s.x, s.y, r * 2.6, 0, 7); g.fill(); }
     g.fillStyle = this.cols[p.id]; g.globalAlpha = 0.85; g.beginPath(); g.ellipse(s.x, s.y + r * 0.95, r * 1.35, r * 0.45, 0, 0, 7); g.fill(); g.globalAlpha = 1;
-    const jx = holding ? Math.sin(t * 40) * 2.5 : 0;
-    this.avatar(s.x + jx, s.y, r, p, holding ? '#ff4d6d' : this.cols[p.id], { tint: '#1f1f1f', tintA: soot > 0 ? Math.min(0.7, soot / 2) : 0 });
-    if (win && !this.pic('crown', s.x, s.y - r * 0.75 + Math.sin(t * 4) * 4, r * 1.1, { rot: Math.sin(t * 3) * 0.1 })) this.emoji('👑', s.x, s.y - r * 1.25, r);
-    if (holding) { this.emoji('💦', s.x + r * 0.95, s.y - r * 0.8 + Math.sin(t * 8) * 3, r * 0.55); }
+    const jx = holding ? Math.sin(t * 40) * 3 : 0, ai = ANIMALS.indexOf(p.avatar), sz = r * (this.list.length <= 8 ? 3 : this.list.length <= 14 ? 2.4 : 2.1), dance = holding || soot > 0 ? 0 : Math.abs(Math.sin(t * 4.2 + s.x * 0.05)) * r * 0.2, top = s.y + r * 0.95 - sz - dance;
+    if (!(ai >= 0 && this.pic('an-' + ai, s.x + jx, s.y + r * 0.95 - dance, sz, { flip: s.x > G.cx, rot: holding ? Math.sin(t * 30) * 0.07 : Math.sin(t * 4.2 + s.x) * 0.05, tint: '#1f1f1f', tintA: soot > 0 ? Math.min(0.7, soot / 2) : 0 })))
+      this.avatar(s.x + jx, s.y, r, p, holding ? '#ff4d6d' : this.cols[p.id], { tint: '#1f1f1f', tintA: soot > 0 ? Math.min(0.7, soot / 2) : 0 });
+    if (win && !this.pic('crown', s.x, top + r * 0.35 + Math.sin(t * 4) * 4, r * 1.1, { rot: Math.sin(t * 3) * 0.1 })) this.emoji('👑', s.x, top, r);
+    if (holding) { this.emoji('💦', s.x + r * 0.95, top + r * 0.5 + Math.sin(t * 8) * 3, r * 0.55); this.emoji('❗', s.x - r * 0.8, top + r * 0.2 - Math.abs(Math.sin(t * 6)) * 6, r * 0.6); }
     if (soot > 0) { this.emoji('💫', s.x + Math.cos(t * 5) * r * 0.7, s.y - r * 1.05, r * 0.5); if (Math.random() < 0.15) this.parts.push({ x: s.x + rnd(-r / 2, r / 2), y: s.y - r * 0.8, vx: rnd(-8, 8), vy: -30, g: -10, life: 1.2, age: 0, r: 5, c: 'rgba(80,80,80,.6)', kind: 'smoke', spin: 0, grow: 1.4 }); }
     this.label(s.x, s.y + r * 1.55, p.name, { size: clamp(r * 0.48, 12, 18), maxW: G.W * 0.16, border: this.cols[p.id] });
     this.label(s.x, s.y + r * 2.3, `🪙 ${p.score}` + (p.booms ? `  💥${p.booms}` : ''), { size: clamp(r * 0.4, 11, 15), bg: 'rgba(30,10,50,.75)', c: '#ffe28a' });
