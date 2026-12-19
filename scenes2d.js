@@ -1498,7 +1498,8 @@ export class CreamShop extends Scene {
     for (let m = 10; m <= Math.max(best, ...this.ppl.map(p => p.score)) + 9 && this.topY(G, m) > top0; m += 10) { const y = this.topY(G, m) + step * 0.5;
       if (y > H - cam + step) continue;
       g.save(); g.setLineDash([10, 8]); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; g.beginPath(); g.moveTo(W * 0.1, y); g.lineTo(W * 0.97, y); g.stroke(); g.restore();
-      this.label(W - (solo ? 52 : 70), y, `${m} 🍨 · ${m * CM} m`, { size: clamp(step * 0.4, 11, 16), bg: m <= best ? '#ffe28a' : 'rgba(255,255,255,.85)' }); }
+      // điện thoại: nhãn mốc không đè bảng số ở góc trên
+      if (!(solo && y + cam < clamp(Math.min(W * 0.05, H * 0.065), 13, 22) * 3.6)) this.label(W - (solo ? 52 : 70), y, `${m} 🍨 · ${m * CM} m`, { size: clamp(step * 0.4, 11, 16), bg: m <= best ? '#ffe28a' : 'rgba(255,255,255,.85)' }); }
     this.ppl.forEach((p, i) => {
       const x = this.cx(i, G), wk = this.t - (this.wob[p.id] ?? -9), hard = wk < 1.2 ? (1 - wk / 1.2) : 0;
       const sway = Math.sin(this.t * 1.8 + i * 1.3) * Math.min(base * 0.5, p.score * base * 0.025) + Math.sin(wk * 18) * hard * base * 0.6; // độ lệch ở đỉnh, uốn dần từ đế
