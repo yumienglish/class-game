@@ -1,7 +1,7 @@
 import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
-import { SeaRace } from './race2d.js?v=4';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, DuelArena, flavourOf, artUrl } from './scenes2d.js?v=32';
+import { SeaRace } from './race2d.js?v=5';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, DuelArena, flavourOf, artUrl } from './scenes2d.js?v=33';
 import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=5';
 import { SHOP, CUST, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, BUILD_MS, autoSpot } from './eco.js?v=9';
 
@@ -812,6 +812,7 @@ function hostGame(pin) {
   stopAll();
   SS.set('hostPin', pin);
   const P = `games/${pin}`;
+  let endRetry = 0;
   let game = null, view = null, ending = false, lastEv = null, lastSec = null, evReady = false;
   let deckH = null, svBusy = false, svShown = '', reviewSig = null;
   let bossBusy = false, bombBusy = false, teamBusy = false, lastFuse = null;
@@ -1233,6 +1234,7 @@ function hostGame(pin) {
     const sec = Math.ceil(left / 1000);
     if (sec !== lastSec) { if (sec > 0 && sec <= 10 && lastSec !== null) sfx('tick'); lastSec = sec; }
     if (left <= 0 && !ending) { ending = true; endNow(); }
+    else if (left <= -4000 && api.now() - endRetry > 4000) { endRetry = api.now(); endNow(); } // QA 20/12: lệnh 'ended' bị mất (chế độ thử: nhiều tab ghi cùng lúc) → host kẹt ở 0:00 → ghi lại
   });
 
   function build(from) {

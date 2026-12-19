@@ -3,10 +3,11 @@ const PAL = ['#ff4d6d', '#14b8a6', '#ff9f1c', '#5b6cff', '#c04cfd', '#2fbf4a', '
 const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 const FONT = '"Baloo 2",system-ui,sans-serif';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const EMOC = new Map(); // bộ đệm emoji đã vẽ (xem emoji())
 const rnd = (a, b) => a + Math.random() * (b - a);
 // tranh (art/*.webp): con vật lái thuyền, rương báu, vẹt, vương miện
 const ART = new Map(), ANIMALS = ['🐱', '🐶', '🐼', '🦊', '🐸', '🐵', '🐧', '🐰', '🐯', '🦄', '🐙', '🐲', '🦖', '🐝', '🦉', '🐨'];
-const art = n => { let im = ART.get(n); if (!im) { im = new Image(); im.src = `art/${n}.webp?v=2`; ART.set(n, im); } return im.complete && im.naturalWidth ? im : null; };
+const art = n => { let im = ART.get(n); if (!im) { im = new Image(); im.src = `art/${n}.webp?v=2`; ART.set(n, im); im.decode().then(() => { im._ok = 1; }, () => { im._ok = 1; }); } return im._ok && im.complete && im.naturalWidth ? im : null; };
 ['ui-chest', 'ui-parrot', 'crown', ...ANIMALS.map((_, i) => 'an-' + i)].forEach(art);
 
 // màu buồm cố định theo thứ tự vào phòng (giáo viên và học sinh thấy giống nhau)
@@ -354,8 +355,16 @@ export class SeaRace {
     const im = art(n); if (!im) return false; const g = this.g, w = im.naturalWidth * h / im.naturalHeight;
     g.save(); g.translate(x, y); if (o.rot) g.rotate(o.rot); if (o.flip) g.scale(-1, 1); g.drawImage(im, -w / 2, -h, w, h); g.restore(); return true;
   }
-  emoji(e, x, y, size) {
-    const g = this.g; g.font = `${Math.max(6, size)}px ${EMOJI}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e, x, y); g.textBaseline = 'alphabetic';
+  emoji(e, x, y, size) { // QA 20/12: emoji vẽ sẵn 1 lần (cỡ làm tròn 4px), mỗi khung chỉ drawImage – fillText emoji đổi cỡ liên tục (✨) làm máy chiếu tụt ~38 fps
+    size = Math.max(6, size);
+    const dpr = this.dpr || 1, s = Math.ceil(size / 4) * 4, k = e + '|' + s + '|' + dpr;
+    let c = EMOC.get(k);
+    if (!c) {
+      const p = Math.ceil(s * 1.5); c = document.createElement('canvas'); c.width = c.height = Math.ceil(p * dpr);
+      const q = c.getContext('2d'); q.scale(dpr, dpr); q.font = `${s}px ${EMOJI}`; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(e, p / 2, p / 2);
+      if (EMOC.size > 300) EMOC.clear(); EMOC.set(k, c);
+    }
+    const g = this.g, d = size * 1.5; g.font = `${size}px ${EMOJI}`; g.textAlign = 'center'; g.drawImage(c, x - d / 2, y - d / 2, d, d);
   }
   rr(x, y, w, h, r) { const g = this.g; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 }

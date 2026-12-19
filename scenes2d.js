@@ -1,6 +1,7 @@
 // 🐙 Boss / 💣 Bom / 🪢 Kéo co – cảnh 2D vẽ bằng canvas cho màn chiếu của cô (cùng kiểu race2d.js)
 import { DEF, MAP, PATH, DIG_PT, pathAt, towerList, wallList, tStat, waveNo, waveAt, bossWave, WaveSim, underground } from './eco.js?v=9';
 const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+const EMOC = new Map(); // bộ đệm emoji đã vẽ (xem Scene.emoji)
 const FONT = '"Lilita One","Baloo 2",system-ui,sans-serif', FW = 400;
 const PAL = ['#ff4d6d', '#14b8a6', '#ff9f1c', '#5b6cff', '#c04cfd', '#2fbf4a', '#ff6b35', '#1e90ff', '#e84393', '#00a6a6', '#f4c20d', '#8e5cff'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -15,8 +16,8 @@ const colorsOf = list => { const m = {}; byJoin(list).forEach((p, i) => { m[p.id
 const ART_V = 2, ART = new Map();
 export function art(name) {
   let im = ART.get(name);
-  if (!im) { im = new Image(); im.decoding = 'async'; im.src = `art/${name}.webp?v=${ART_V}`; ART.set(name, im); }
-  return im.complete && im.naturalWidth ? im : null;
+  if (!im) { im = new Image(); im.decoding = 'async'; im.src = `art/${name}.webp?v=${ART_V}`; ART.set(name, im); im.decode().then(() => { im._ok = 1; }, () => { im._ok = 1; }); } // QA 20/12: giải mã trước (ngoài luồng chính) → hình mới hiện ra không làm khựng khung
+  return im._ok && im.complete && im.naturalWidth ? im : null;
 }
 export const preloadArt = names => names.forEach(art);
 
@@ -168,7 +169,16 @@ export class Scene {
     this.g.drawImage(im, ox, oy, w, h);
     return { s, ox, oy, y: f => oy + f * h, x: f => ox + f * w };
   }
-  emoji(e, x, y, size) { const g = this.g; g.font = `${Math.max(6, size)}px ${EMOJI}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e, x, y); g.textBaseline = 'alphabetic'; }
+  emoji(e, x, y, size) { // QA 20/12: emoji vẽ sẵn 1 lần theo cỡ (làm tròn 4px) rồi drawImage – fillText emoji mỗi khung (cỡ đổi liên tục) rất nặng trên máy yếu
+    size = Math.max(6, size); const g = this.g, T = g.getTransform(), dpr = Math.min(3, Math.max(1, Math.round(Math.hypot(T.a, T.b) * 4) / 4)), s = Math.ceil(size / 4) * 4, k = e + '|' + s + '|' + Math.round(dpr * 4);
+    let c = EMOC.get(k);
+    if (!c) {
+      const p = Math.ceil(s * 1.5); c = document.createElement('canvas'); c.width = c.height = Math.max(1, Math.ceil(p * dpr));
+      const q = c.getContext('2d'); q.scale(dpr, dpr); q.font = `${s}px ${EMOJI}`; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(e, p / 2, p / 2);
+      if (EMOC.size > 400) EMOC.clear(); EMOC.set(k, c);
+    }
+    const d = size * 1.5; g.font = `${size}px ${EMOJI}`; g.textAlign = 'center'; g.drawImage(c, x - d / 2, y - d / 2, d, d);
+  }
   rr(x, y, w, h, r) { const g = this.g; r = Math.min(r, w / 2, h / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   label(x, y, txt, o = {}) {
     const g = this.g, fs = o.size || 16; g.font = `${FW} ${fs}px ${FONT}`;
@@ -1516,7 +1526,7 @@ export class AnimalRace extends Scene {
       const rot = dizzy ? Math.sin(tr * 18) * 0.18 * (1.6 - tr) : run ? Math.sin(this.t * 14 + i) * 0.06 : 0;
       (ai >= 0 && this.pic('an-' + ai, x, y + sz * 0.5 - bob, sz, { rot })) || this.drawSprite(p.avatar || '🙂', x, y - bob, sz * 0.8, { sx: -1 });
       if (dizzy) for (let k = 0; k < 3; k++) { const a = this.t * 5 + k * 2.1; g.fillStyle = '#ffe066'; this.star(x + Math.cos(a) * sz * 0.3, y - sz * 0.45 + Math.sin(a) * sz * 0.08, sz * 0.08, a); }
-      this.label(x - sz * 0.2, y + sz * 0.58, `${p.name} ${p.score}/${this.goal}`, { size: clamp(sz * 0.22, 11, 18), maxW: sz * 2.4, bg: p.score >= this.goal ? '#ffd23f' : 'rgba(255,255,255,.92)', border: this.cols[p.id] });
+      const lfs = clamp(sz * 0.22, 11, 18); this.label(x - sz * 0.2, Math.min(y + sz * 0.58, H - lfs * 0.75 - 3), `${p.name} ${p.score}/${this.goal}`, { size: lfs, maxW: sz * 2.4, bg: p.score >= this.goal ? '#ffd23f' : 'rgba(255,255,255,.92)', border: this.cols[p.id] });
       if (p.score >= this.goal) this.pic('trophy', x + sz * 0.45, y - sz * 0.25, sz * 0.55);
     });
     this.pops.forEach(q => { const k = (this.t - q.t); this.pic('race-carrot', q.x, q.y - k * 30, sz * 0.5, { alpha: 1 - k, rot: k * 2 }); });
