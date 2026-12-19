@@ -428,7 +428,7 @@ export class BossFight extends Scene {
       const gr = g.createRadialGradient(x, y - sz * 0.5, sz * 0.15, x, y - sz * 0.5, sz * 0.75);
       gr.addColorStop(0, `rgba(255,60,90,${0.3 * alpha})`); gr.addColorStop(1, 'rgba(255,60,90,0)');
       g.fillStyle = gr; g.beginPath(); g.arc(x, y - sz * 0.5, sz * 0.75, 0, 7); g.fill();
-      const ok = this.pic('boss' + B.lvl, x, y, sz, { rot, sx: 2 - breathe, sy: breathe, alpha, tint: '#ffffff', tintA: B.hit * 0.8 + (dy ? 0.4 + dy.t * 0.5 : 0) });
+      const ok = this.pic('boss' + Math.min(2, B.lvl || 0), x, y, sz, { rot, sx: 2 - breathe, sy: breathe, alpha, tint: '#ffffff', tintA: B.hit * 0.8 + (dy ? 0.4 + dy.t * 0.5 : 0) });
       if (!ok) this.drawSprite(B.e, x, y - sz * 0.5, sz * 0.8, { rot, alpha, tint: '#ffffff', tintA: B.hit * 0.85 });
       if (B.laugh > 0.25 && !dy) this.label(x - sz * 0.3, y - sz * 1.02, 'HA HA!', { size: clamp(G.bh * 0.07, 14, 24), bg: '#fff', c: '#b91c1c' });
     }
@@ -501,7 +501,7 @@ export class BossFight extends Scene {
     g.save(); g.beginPath(); g.arc(cx, cy, r - 3, 0, 7); g.clip();
     const B = this.boss || this.dying;
     if (this.victory) { if (!this.pic('trophy', cx, cy + r * 0.75, r * 1.6)) this.emoji('🏆', cx, cy, r * 1.2); }
-    else if (B && !this.pic('boss' + B.lvl, cx, cy + r * 0.95, r * 1.9)) this.emoji(B.e, cx, cy, r * 1.3);
+    else if (B && !this.pic('boss' + Math.min(2, B.lvl || 0), cx, cy + r * 0.95, r * 1.9)) this.emoji(B.e, cx, cy, r * 1.3);
     g.restore();
     g.lineWidth = 4; g.strokeStyle = '#ffd36b'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
   }

@@ -262,3 +262,5 @@ body .hplay > .sub { width: fit-content; max-width: 96%; margin: 8px auto 0; pad
 .cust.k-party { border-color: #c084fc; }
 .cust.k-party .ktag { background: #a855f7; }
 @keyframes kpulse { to { transform: scale(1.08); } }
+/* QA 20/12: điện thoại ≤380px – điểm dài (379 lb) + chấm combo đẩy nút 🔊 ra ngoài màn → ẩn chấm (còn ×2/×3), thu gọn */
+@media (max-width: 380px) { .pbar { gap: 4px; padding: 6px; } .pbar .pacc .pips { display: none; } .pbar .pacc { padding: 2px 6px; } .pbar .pscore { padding: 1px 7px; font-size: 1rem; } .pbar .ptimer { min-width: 50px; } }
