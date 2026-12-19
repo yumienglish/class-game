@@ -1934,7 +1934,9 @@ function playerGame(pin) {
     if (modeOf() === 'defend' && eco.lw == null) eco.lw = waveNo(game.startedAt, api.now());
     ecoTab = 'q'; ecoSel = null; ecoSpot = null; ecoSig = ''; ecoWarn = 0; ecoPh = null; ecoFlash = null;
     // 🛡️ bấm 1 ô trên bản đồ → mở tab Build cho đúng ô đó
-    $('#ecotop').onclick = e => { if (modeOf() !== 'defend') return; const sp = $('#ecotop')._scene?.pick(e.clientX, e.clientY); if (!sp) return;
+    $('#ecotop').onclick = e => { if (modeOf() !== 'defend') return; const sp = $('#ecotop')._scene?.pick(e.clientX, e.clientY);
+      // cô 19/12: chạm chỗ trống / chạm lại đúng ô đang chọn → bỏ chọn (về hàng mua nhanh)
+      if (!sp || (ecoSpot && sp.t === ecoSpot.t && sp.s === ecoSpot.s)) { if (ecoSpot) { ecoSpot = null; sfx('click'); ecoRender(); } return; }
       ecoSpot = sp; sfx('click'); if (ecoTab !== 'build') { ecoTab = 'build'; ecoShow(); } else ecoRender(); };
     $('#ecotabs').onclick = e => { const b = e.target.closest('.etab'); if (!b) return; ecoTab = b.dataset.t; sfx('click'); ecoShow(); };
     $('#ecopane').onclick = ecoClick;
@@ -2030,7 +2032,9 @@ function playerGame(pin) {
       ${head}${sp ? (isW ? wRow : tRow) : tRow + wRow}${mRow}</div>`;
   }
   function ecoClick(e) {
-    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    const b = e.target.closest('button');
+    if (!b && ecoSpot && modeOf() === 'defend' && !e.target.closest('.dhead')) { ecoSpot = null; sfx('click'); return ecoRender(); } // chạm chỗ trống trong khung → bỏ chọn
+    if (!b || b.disabled) return;
     if (b.dataset.c) { ecoSel = +b.dataset.c; sfx('click'); return ecoRender(); }
     if (b.dataset.x) { ecoSpot = null; sfx('click'); return ecoRender(); }
     if (b.dataset.f) return serveTap(+b.dataset.f, b);
