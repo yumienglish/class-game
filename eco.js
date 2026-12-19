@@ -21,13 +21,20 @@ export const shopPatience = up => 40000 + 12000 * (up?.chair || 0);
 export const shopGap = up => 9000 - 1800 * (up?.sign || 0) + rint(3000);
 export const shopMaxQ = up => 3 + ((up?.sign || 0) >= 2 ? 1 : 0);
 export const shopFlavs = up => [...SHOP.BASE, ...SHOP.EXTRA.slice(0, up?.flav || 0)];
+// tính cách khách (cô 18/12 ý tưởng C): ⏱️ vội = chờ ngắn, thưởng +10 · 🎉 tiệc = 4 viên, thưởng +15 · 👑 VIP = trả ×2
+export const CUST = {
+  rush: { e: '⏱️', tag: 'Hurry! +10', pat: 0.55, bonus: 10 },
+  party: { e: '🎉', tag: 'Party +15', n: 4, bonus: 15 },
+  vip: { e: '👑', tag: 'VIP ×2', mul: 2 },
+};
 export function newCustomer(up, now, id) {
-  const fl = shopFlavs(up), r = Math.random(), n = r < 0.4 ? 1 : r < 0.82 ? 2 : 3;
+  const r0 = Math.random(), k = r0 < 0.1 ? 'vip' : r0 < 0.3 ? 'rush' : r0 < 0.42 ? 'party' : '', K = CUST[k] || {};
+  const fl = shopFlavs(up), r = Math.random(), n = K.n || (r < 0.4 ? 1 : r < 0.82 ? 2 : 3);
   const o = Array.from({ length: n }, () => fl[rint(fl.length)]);
   if (up?.flav && Math.random() < 0.55) o[0] = SHOP.EXTRA[rint(up.flav)]; // vị mới hay được gọi
-  return { id, a: rint(SHOP.CUSTOMERS), o, d: [], t0: now, pat: shopPatience(up) };
+  return { id, a: rint(SHOP.CUSTOMERS), k, o, d: [], t0: now, pat: Math.round(shopPatience(up) * (K.pat || 1)) };
 }
-export const orderPay = (o, tip) => o.reduce((s, f) => s + SHOP.PAY + (SHOP.EXTRA.includes(f) ? SHOP.PAY_EXTRA : 0), 0) + (tip ? SHOP.TIP : 0);
+export const orderPay = (o, tip, k) => { const K = CUST[k] || {}; return o.reduce((s, f) => s + SHOP.PAY + (SHOP.EXTRA.includes(f) ? SHOP.PAY_EXTRA : 0), 0) * (K.mul || 1) + (tip ? SHOP.TIP : 0) + (K.bonus || 0); };
 // các viên còn thiếu của 1 đơn (đã giao d)
 export function stillNeed(c) { const left = [...c.o]; (c.d || []).forEach(f => { const i = left.indexOf(f); if (i >= 0) left.splice(i, 1); }); return left; }
 

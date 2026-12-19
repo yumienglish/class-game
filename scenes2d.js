@@ -1,5 +1,5 @@
 // 🐙 Boss / 💣 Bom / 🪢 Kéo co – cảnh 2D vẽ bằng canvas cho màn chiếu của cô (cùng kiểu race2d.js)
-import { DEF, MAP, PATH, DIG_PT, pathAt, towerList, wallList, tStat, waveNo, waveAt, bossWave, WaveSim, underground } from './eco.js?v=8';
+import { DEF, MAP, PATH, DIG_PT, pathAt, towerList, wallList, tStat, waveNo, waveAt, bossWave, WaveSim, underground } from './eco.js?v=9';
 const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 const FONT = '"Lilita One","Baloo 2",system-ui,sans-serif', FW = 400;
 const PAL = ['#ff4d6d', '#14b8a6', '#ff9f1c', '#5b6cff', '#c04cfd', '#2fbf4a', '#ff6b35', '#1e90ff', '#e84393', '#00a6a6', '#f4c20d', '#8e5cff'];
@@ -1721,6 +1721,7 @@ function coverIn(sc, name, w, h, fy = 1) {
 // =================== 🍦 TIỆM KEM (cô 18/12): mỗi em 1 quầy trên bãi biển, khách xếp hàng gọi món ===================
 // art: home-bg, sh-cart / sh-kiosk / sh-store (quầy theo tổng cấp nâng cấp), cu-0..7 (khách), ic-s* (vị kem)
 const stallOf = up => { const s = Object.values(up || {}).reduce((a, b) => a + (b || 0), 0); return s >= 7 ? 'sh-store' : s >= 3 ? 'sh-kiosk' : 'sh-cart'; };
+const CU_E = { rush: '⏱️', party: '🎉', vip: '👑' }; // tính cách khách (eco.js CUST)
 export class ShopStreet extends Scene {
   init() { this.ppl = []; this.prev = null; this.cols = {};
     preloadArt(['home-bg', 'sh-cart', 'sh-kiosk', 'sh-store', ...Array.from({ length: 8 }, (_, i) => 'cu-' + i), ...Array.from({ length: 10 }, (_, i) => 'ic-s' + i)]); }
@@ -1748,7 +1749,9 @@ export class ShopStreet extends Scene {
       q.forEach((cu, k) => {
         const x = sx + sh * (solo ? 0.62 : 0.5) + cs * 0.3 + k * gap, bob = Math.abs(Math.sin(this.t * 3 + k + i)) * cs * 0.04;
         if (x > c.x + c.w - cs * 0.3) return;
+        if (cu.k === 'vip') { const gr = g.createRadialGradient(x, base - cs * 0.5, cs * 0.1, x, base - cs * 0.5, cs * 0.75); gr.addColorStop(0, `rgba(255,215,80,${0.55 + 0.2 * Math.sin(this.t * 4)})`); gr.addColorStop(1, 'rgba(255,215,80,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, base - cs * 0.5, cs * 0.75, 0, 7); g.fill(); }
         this.pic('cu-' + (cu.a % 8), x, base - bob, cs) || this.drawSprite('🐰', x, base - cs / 2, cs * 0.8);
+        if (cu.k === 'rush') this.emoji('💦', x + cs * 0.3, base - cs * 0.85 + Math.sin(this.t * 8) * 2, cs * 0.2);
         // bong bóng gọi món + vòng kiên nhẫn
         const o = Array.isArray(cu.o) ? cu.o : Object.values(cu.o || {}), dn = Array.isArray(cu.d) ? cu.d : Object.values(cu.d || {}), left = clamp(1 - (now - cu.t0) / (cu.pat || 40000), 0, 1);
         const bs = cs * 0.34, bw = o.length * bs * 0.9 + bs * 0.5, by = base - cs * 1.02 - bs * 0.75;
@@ -1757,6 +1760,7 @@ export class ShopStreet extends Scene {
         const used = [...dn];
         o.forEach((f, j) => { const ui = used.indexOf(f), done = ui >= 0; if (done) used.splice(ui, 1);
           this.pic('ic-s' + f, x - bw / 2 + bs * 0.7 + j * bs * 0.9, by, bs, { ay: 0.5, alpha: done ? 0.35 : 1 }); });
+        if (CU_E[cu.k]) this.emoji(CU_E[cu.k], x - bw / 2 - bs * 0.05, by - bs * 0.55, bs * 0.85);
         g.fillStyle = 'rgba(0,0,0,.18)'; this.rr(x - bw / 2 + 4, by + bs * 0.72, bw - 8, 5, 3); g.fill();
         g.fillStyle = left < 0.3 ? '#ef4444' : left < 0.6 ? '#f59e0b' : '#22c55e'; this.rr(x - bw / 2 + 4, by + bs * 0.72, (bw - 8) * left, 5, 3); g.fill();
       });

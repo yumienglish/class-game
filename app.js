@@ -1,9 +1,9 @@
 import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
 import { SeaRace } from './race2d.js?v=4';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, DuelArena, flavourOf, artUrl } from './scenes2d.js?v=31';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, DuelArena, flavourOf, artUrl } from './scenes2d.js?v=32';
 import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=5';
-import { SHOP, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, BUILD_MS, autoSpot } from './eco.js?v=8';
+import { SHOP, CUST, DEF, FLAV_NAME, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, BUILD_MS, autoSpot } from './eco.js?v=9';
 
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -87,7 +87,7 @@ const MODE_SHORT = { shop: 'Serve your customers · 15 min', defend: 'Build wall
   draw: 'Draw it, guess it', lava: 'Build above the lava', board: 'Teams pick gift boxes', duel: '1 vs 1 tournament', land: 'Grab the most land', king: 'Take the crown', fish: 'Catch the biggest fish', animal: 'Your animal runs to the finish', cream: 'Build the tallest ice cream' };
 const modeCard = k => `<button data-mode="${k}" class="mcard"><img src="art/mode-${k}.webp?v=1" alt="" onerror="this.style.visibility='hidden'"><span class="mt">${esc(MODES[k].replace(/^\S+\s/, ''))}</span><span class="md">${esc(MODE_SHORT[k] || '')}</span></button>`;
 const MODE_HINT = {
-  shop: 'Right answer → +3 ice-cream scoops. Customers come and order (pictures). Tap the right flavours to serve them → 🪙 coins (fast = tip!). Buy upgrades: bigger scoops, new flavours, comfy chairs, a big sign. Most coins wins! (best 12–15 min)',
+  shop: 'Right answer → +3 ice-cream scoops. Customers come and order (pictures). Tap the right flavours to serve them → 🪙 coins (fast = tip!). Special customers: 👑 VIP pays ×2, ⏱️ in a hurry +10, 🎉 party (4 scoops) +15. Buy upgrades: bigger scoops, new flavours, comfy chairs, a big sign. Most coins wins! (best 12–15 min)',
   defend: 'Right answer → +10 🪙 (3 in a row = +20). Monsters walk along the winding road to your 🏠. Tap a ⭕ spot next to the road to build a tower (arrows, cannonballs, magic) – a spot at a bend can shoot two roads! Tap a road post to put a fence across the road – monsters must stop and break it while your towers shoot. More expensive = stronger. Every 2 minutes more monsters come: 1:30 📝 answer for 🪙, then 0:30 🔨 BUILD TIME (the game opens Build for you – you can go back and answer). Tap a Buy button without a spot → it is built next to your 🏠. The LAST wave has a 👑 BOSS! Monsters that get in hurt your 🏠 house. Beat monsters = 🪙. Most coins wins! (best 15 min)',
   animal: 'Right answer → your animal runs 1 step. 3 in a row = 🥕 carrot boost (+2). First to the finish line wins!',
   cream: 'Right answer → +1 ice-cream scoop (3 in a row = +2). Wrong answer → a frog jumps in and eats 1 scoop! 🐸 The tallest tower wins.',
@@ -1982,7 +1982,7 @@ function playerGame(pin) {
     if (!eco.q.find(c => c.id === ecoSel)) ecoSel = eco.q[0]?.id ?? null;
     const cs = eco.q.map(c => {
       const used = [...c.d];
-      return `<button class="cust ${c.id === ecoSel ? 'sel' : ''}" data-c="${c.id}">${img('cu-' + (c.a % 8), 'cuimg')}
+      return `<button class="cust ${c.id === ecoSel ? 'sel' : ''} ${c.k ? 'k-' + c.k : ''}" data-c="${c.id}">${CUST[c.k] ? `<em class="ktag">${CUST[c.k].e} ${CUST[c.k].tag}</em>` : ''}${img('cu-' + (c.a % 8), 'cuimg')}
         <span class="ord">${c.o.map(f => { const i = used.indexOf(f); if (i >= 0) used.splice(i, 1); return img('ic-s' + f, i >= 0 ? 'done' : ''); }).join('')}</span>
         <i class="pat"><b data-c="${c.id}"></b></i></button>`;
     }).join('');
@@ -2079,9 +2079,9 @@ function playerGame(pin) {
     if (!need.includes(f)) { sfx('wrong'); replay(btn, 'shake'); toast(`😕 Not ${FLAV_NAME[f]}! I want: ${[...new Set(need)].map(x => FLAV_NAME[x]).join(', ')}`, 1600); return; }
     c.d.push(f); eco.stock--; sfx('pop');
     if (!stillNeed(c).length) {
-      const left = 1 - (api.now() - c.t0) / c.pat, pay = orderPay(c.o, left > 0.5);
+      const left = 1 - (api.now() - c.t0) / c.pat, pay = orderPay(c.o, left > 0.5, c.k);
       eco.cash += pay; eco.srv++; eco.q = eco.q.filter(x => x !== c); ecoSel = eco.q[0]?.id ?? null;
-      sfx('coins'); toast(`😋 Yummy! +${pay} 🪙${left > 0.5 ? ' (with a tip!)' : ''}`, 1400);
+      sfx(c.k === 'vip' ? 'jackpot' : 'coins'); toast(`${c.k === 'vip' ? '👑 VIP happy!' : c.k === 'party' ? '🎉 Party time!' : c.k === 'rush' ? '⏱️ Just in time!' : '😋 Yummy!'} +${pay} 🪙${left > 0.5 ? ' (with a tip!)' : ''}`, 1500);
       changeScore(s => s + pay);
     }
     ecoSave(); ecoRender();

@@ -251,3 +251,14 @@ body .hplay > .sub { width: fit-content; max-width: 96%; margin: 8px auto 0; pad
 .lmap.lm2 .lc.ok:not(.own) b { color: #b45309; text-shadow: none; }
 .lmap.lm2 .lc.own b { right: -3px; bottom: -3px; font-size: .6em; }
 .lmap.lm2 .lc u { position: absolute; left: -2px; top: -3px; font-size: .5em; text-decoration: none; }
+
+/* 🍨 Shop – special customers: 👑 VIP gold frame, ⏱️ hurry red, 🎉 party purple */
+.cust { position: relative; }
+.cust .ktag { white-space: nowrap; font-style: normal; font: 800 .7rem/1 'Baloo 2', system-ui, sans-serif; padding: 3px 7px; border-radius: 99px; color: #fff; background: #64748b; box-shadow: 0 2px 0 rgba(0, 0, 0, .18); z-index: 1; }
+.cust.k-vip { border-color: #f5b301; background: linear-gradient(#fff8d6, #fff); box-shadow: 0 0 0 3px #ffe58a, 0 0 14px rgba(255, 200, 40, .7); }
+.cust.k-vip .ktag { background: linear-gradient(#ffcf3f, #f59e0b); color: #5a3200; }
+.cust.k-rush { border-color: #f87171; }
+.cust.k-rush .ktag { background: #ef4444; animation: kpulse .6s ease-in-out infinite alternate; }
+.cust.k-party { border-color: #c084fc; }
+.cust.k-party .ktag { background: #a855f7; }
+@keyframes kpulse { to { transform: scale(1.08); } }
