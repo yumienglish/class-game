@@ -611,7 +611,7 @@ function hostSetup() {
       $('#dCats').innerHTML = Object.entries(deck.cats).map(([k, v]) => `<button data-c="${k}" class="chip">${esc(v)} <small>${deck.words.filter(w => w.c === k).length + (deck.qs || []).filter(q => q.c === k).length}</small></button>`).join('');
       $('#deckPrev').innerHTML = deck.words[0]?.img
         ? shuffle(deck.words).slice(0, 8).map(w => `<img src="${w.img}" alt="" title="${esc(w.w)}">`).join('')
-        : deck.qs?.length ? `<div class="wordprev">${shuffle(deck.qs.slice()).slice(0, 6).map(q => `<span>${esc(q.s.replace('___', '…'))}</span>`).join('')}</div>`
+        : deck.qs?.length ? `<div class="wordprev">${shuffle(deck.qs.slice()).slice(0, 6).map(q => `<span>${uEsc(q.s.replace('___', '…'))}</span>`).join('')}</div>`
         : `<div class="wordprev">${shuffle(deck.words).slice(0, 10).map(w => `<span>${esc(w.w)}</span>`).join('')}</div>`;
       showDeck();
       return;
