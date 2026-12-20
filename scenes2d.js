@@ -1769,8 +1769,8 @@ export class ShopStreet extends Scene {
     return ({ scoop: [sx + sh * 0.3, roofY - sh * 0.1], sign: [sx - sh * 0.08, roofY - sh * 0.12], flav: [sx, base - sh * 0.05], top: [sx, base - sh * 0.05], chair: [qx, G.qb - cs * 0.4],
       deco: [sx, roofY + sh * 0.2], shop: [sx, base - sh * 0.5], help: [sx + sh * 0.62, base - sh * 0.25] })[k] || [sx, base - sh * 0.5];
   }
-  update(list, sev) {
-    const solo = this.opt.solo;
+  update(list, sev, sel) {
+    const solo = this.opt.solo; this.sel = sel ?? null; // điện thoại: khách đang chọn ở tab Serve có mũi tên
     this.ppl = solo ? list.filter(p => p.id === solo) : byJoin(list); this.cols = colorsOf(list);
     const now = this.now();
     // sự kiện mới
@@ -1883,7 +1883,7 @@ export class ShopStreet extends Scene {
     // khách: ngồi lọt trong ghế (thân trên nhô ra, tay vịn + nệm ghế che chân) hoặc đứng xếp hàng
     g.fillStyle = 'rgba(0,0,0,.12)'; q.forEach((cu, k) => { const x = qx + k * gap; if (x <= edge) { g.beginPath(); g.ellipse(x, qb, cs * 0.36, cs * 0.06, 0, 0, 7); g.fill(); } });
     q.forEach((cu, k) => {
-      const x = qx + k * gap; if (x > edge) return;
+      let x = qx + k * gap; if (x > edge) return;
       const seat = k < seats, o = arrOf(cu.o), dn = arrOf(cu.d), left = clamp(1 - (now - cu.t0) / (cu.pat || 40000), 0, 1), mad = left < 0.3, meh = left < 0.6;
       const ch = seat ? cs * 0.86 : cs, sy = seat ? qb - chH * 0.22 : qb, jit = mad ? Math.sin(t * 40 + k) * cs * 0.025 : 0, bob = mad ? Math.abs(Math.sin(t * 9 + k)) * cs * 0.05 : meh ? Math.abs(Math.sin(t * 5 + k)) * cs * 0.03 : Math.abs(Math.sin(t * 3 + k)) * cs * 0.02;
       if (cu.k === 'vip' || cu.k === 'critic') { const gr = g.createRadialGradient(x, sy - ch * 0.5, cs * 0.1, x, sy - ch * 0.5, cs * 0.75); gr.addColorStop(0, cu.k === 'vip' ? `rgba(255,215,80,${0.55 + 0.2 * Math.sin(t * 4)})` : `rgba(180,130,255,${0.5 + 0.2 * Math.sin(t * 4)})`); gr.addColorStop(1, 'rgba(255,215,80,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, sy - ch * 0.5, cs * 0.75, 0, 7); g.fill(); }
@@ -1896,11 +1896,13 @@ export class ShopStreet extends Scene {
       if (mad) { this.emoji('💢', x - cs * 0.28, hy + cs * 0.08 + Math.sin(t * 10) * 2, cs * 0.22); if (Math.random() < 0.35) this.smoke(x, hy, cs); }
       if (cu.k === 'rush' && !mad) this.emoji('💦', x - cs * 0.3, hy + cs * 0.15 + Math.sin(t * 8) * 2, cs * 0.18);
       // bong bóng gọi món + vạch kiên nhẫn
-      const bs = cs * 0.34, bw2 = o.length * bs * 0.9 + bs * 0.5, bby = hy - bs * 0.85, col = mad ? '#ef4444' : meh ? '#f59e0b' : '#22c55e';
+      const bs = cs * 0.34, bw2 = o.length * bs * 0.9 + bs * 0.5, bby = hy - bs * 0.85 - (k % 2) * bs * 1.45, col = mad ? '#ef4444' : meh ? '#f59e0b' : '#22c55e';
+      const x0 = x; x = clamp(x, c.x + bw2 / 2 + 4, c.x + c.w - bw2 / 2 - 4); if (k % 2) { g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, hy - bs * 0.1); g.lineTo(x0, bby + bs * 0.62); g.stroke(); }
       g.fillStyle = 'rgba(255,255,255,.95)'; this.rr(x - bw2 / 2, bby - bs * 0.62, bw2, bs * 1.24, bs * 0.45); g.fill(); g.lineWidth = 3; g.strokeStyle = col; g.stroke();
       const used = [...dn];
       o.forEach((f, j) => { const ui = used.indexOf(f), done = ui >= 0; if (done) used.splice(ui, 1); this.pic(f >= 100 ? TOP_IMG[f - 100] : 'ic-s' + f, x - bw2 / 2 + bs * 0.7 + j * bs * 0.9, bby, bs, { ay: 0.5, alpha: done ? 0.3 : 1 }); });
       if (CU_E[cu.k]) this.emoji(CU_E[cu.k], x - bw2 / 2 - bs * 0.05, bby - bs * 0.55, bs * 0.85);
+      if (solo && this.sel != null && cu.id === this.sel) { const ay = bby - bs * 1.05 - Math.abs(Math.sin(t * 5)) * bs * 0.35; g.fillStyle = '#ff4d8d'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - bs * 0.38, ay - bs * 0.4); g.lineTo(x + bs * 0.38, ay - bs * 0.4); g.lineTo(x, ay); g.closePath(); g.stroke(); g.fill(); }
       g.fillStyle = 'rgba(0,0,0,.18)'; this.rr(x - bw2 / 2 + 4, bby + bs * 0.72, bw2 - 8, 5, 3); g.fill();
       g.fillStyle = col; this.rr(x - bw2 / 2 + 4, bby + bs * 0.72, (bw2 - 8) * left, 5, 3); g.fill();
     });

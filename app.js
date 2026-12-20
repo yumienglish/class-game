@@ -1,7 +1,7 @@
 import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
 import { SeaRace } from './race2d.js?v=5';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, DuelArena, flavourOf, artUrl } from './scenes2d.js?v=37';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, DuelArena, flavourOf, artUrl } from './scenes2d.js?v=38';
 import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=6';
 import { SHOP, CUST, DEF, FLAV_NAME, TOPS, isTop, itemName, itemImg, shopTops, HELP_MS, SEV, SEV_GAP, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, BUILD_MS, autoSpot } from './eco.js?v=11';
 
@@ -1903,9 +1903,9 @@ function playerGame(pin) {
         : md === 'shop' ? '<div class="sub">🍨 No scoops this time.</div>' : md === 'defend' ? '<div class="sub">🪙 No coins this time.</div>'
         : md === 'king' && game.king?.id === me ? '<div class="sub">👑 Careful, King! No shield this time.</div>' : md === 'land' ? '<div class="sub">🗺️ No square this time.</div>'
         : holder ? '<div class="sub">💣 Quick! Try the next one!</div>' : '';
-      after.innerHTML = `<div class="msg bad">❌ Oops! The answer is: ${Q.answer}${extra}</div>`;
+      after.innerHTML = `<div class="msg bad">❌ Answer: <b>${Q.answer}</b></div>`; void extra; // cô 20/12: sai chỉ hiện đáp án đúng (bỏ các dòng hướng dẫn) cho đỡ phải lướt
       if (race || md === 'tug' || md === 'animal') replay(stage, 'rock');
-      if (retryOn()) after.insertAdjacentHTML('beforeend', `<div class="sub carefuln">🔁 This question will come back.${careful() ? (wrongRun >= 2 ? ' 🐢 2 wrong in a row – read carefully!' : ' Read the answer 👀') : ''}</div>`);
+      if (false && retryOn()) after.insertAdjacentHTML('beforeend', `<div class="sub carefuln">🔁 This question will come back.${careful() ? (wrongRun >= 2 ? ' 🐢 2 wrong in a row – read carefully!' : ' Read the answer 👀') : ''}</div>`);
       nextButton(after, careful() ? (wrongRun >= 2 ? 7000 : 4000) : race ? 3000 : md === 'tug' || md === 'animal' ? 2000 : holder ? 600 : 1500);
     }
   }
@@ -1989,7 +1989,7 @@ function playerGame(pin) {
     // ⏱️ đồng hồ trong tab (đổi chữ tại chỗ, không dựng lại nút → không nuốt cú bấm)
     const tm = te.querySelector('.etm'); if (tm && ph) { const x = ph.build ? `👾 ${fmtTime(ph.left)}` : `🔨 ${fmtTime(ph.left - BUILD_MS)}`; if (tm.textContent !== x) tm.textContent = x; }
     const mine = { ...myInfo(), id: me, eco }, list = playersOf(game).map(p => p.id === me ? mine : p);
-    if (shop) sceneOf($('#ecotop'), ShopStreet, { solo: me, minH: 150, maxH: 170, reserve: 9999, fit: !!$('.pplay.split') })?.update(list, game.sev);
+    if (shop) sceneOf($('#ecotop'), ShopStreet, { solo: me, minH: 150, maxH: 170, reserve: 9999, fit: !!$('.pplay.split') })?.update(list, game.sev, ecoTab === 'serve' ? ecoSel : null);
     else sceneOf($('#ecotop'), DefendField, { solo: me, minH: 230, maxH: 230, reserve: 9999, fit: !!$('.pplay.split') })?.update(list, game.startedAt, game.duration, ecoTab === 'build' ? ecoSpot || (ecoFlash && now < ecoFlash.until ? ecoFlash : null) : null);
     const ps = $('#pscore'); if (ps && ps.textContent !== `🪙 ${eco.cash}`) ps.textContent = `🪙 ${eco.cash}`;
     const pn = $('#ecopane'); if (!pn || ecoTab === 'q') return;
@@ -2005,30 +2005,32 @@ function playerGame(pin) {
     const parts = Object.entries(cnt).map(([f, n]) => `${n > 1 ? n + ' ' : ''}${FLAV_NAME[f]}`), hi = { rush: 'Quick!', party: 'Party time!', vip: 'Hello!', critic: 'Hmm…' }[c.k] || 'Hi!';
     return `${hi} ${parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts[0] || ''}${tp.length ? ' with ' + tp.map(itemName).join(' and ') : ''}, please!`;
   }
-  function serveHtml() {
-    if (!eco.q.find(c => c.id === ecoSel)) ecoSel = eco.q[0]?.id ?? null;
-    const now = api.now(), cs = eco.q.map(c => {
+  function serveHtml() { // cô 20/12: vừa 1 màn điện thoại, không phải lướt: 3 khách đầu (còn lại = "+N waiting"), câu gọi món ghim trên cùng, nút vị nhỏ
+    const SHOW = 3, vis = eco.q.slice(0, SHOW), more = eco.q.length - vis.length;
+    if (!vis.find(c => c.id === ecoSel)) ecoSel = vis[0]?.id ?? null;
+    const now = api.now(), cs = vis.map((c, i) => {
       const used = [...c.d], l = Math.max(0, 1 - (now - c.t0) / c.pat), m = l < 0.3 ? 'mad' : l < 0.6 ? 'meh' : 'ok';
-      return `<button class="cust ${c.id === ecoSel ? 'sel' : ''} ${c.k ? 'k-' + c.k : ''} ${m === 'mad' ? 'mad' : ''}" data-m="${m}" data-c="${c.id}">${CUST[c.k] ? `<em class="ktag">${CUST[c.k].e} ${CUST[c.k].tag}</em>` : ''}<span class="cuw">${img('cu-' + (c.a % 8), 'cuimg')}<i class="mood">${m === 'mad' ? '😠' : m === 'meh' ? '😐' : '😊'}</i><s class="steam"></s></span>
+      return `<button class="cust ${c.id === ecoSel ? 'sel' : ''} ${c.k ? 'k-' + c.k : ''} ${m === 'mad' ? 'mad' : ''}" data-m="${m}" data-c="${c.id}">${CUST[c.k] ? `<em class="ktag">${CUST[c.k].e}</em>` : ''}<span class="cuw">${img('cu-' + (c.a % 8), 'cuimg')}<i class="mood">${m === 'mad' ? '😠' : m === 'meh' ? '😐' : '😊'}</i><s class="steam"></s></span>
         <span class="ord">${c.o.map(f => { const i = used.indexOf(f); if (i >= 0) used.splice(i, 1); return img(itemImg(f), i >= 0 ? 'done' : ''); }).join('')}</span>
         <i class="pat"><b data-c="${c.id}"></b></i></button>`;
-    }).join('');
+    }).join('') + (more > 0 ? `<div class="cwait"><b>+${more}</b><small>waiting</small></div>` : '');
     const sel = eco.q.find(c => c.id === ecoSel), d = sel ? sel.d : [], sc = d.filter(f => !isTop(f)), tp = d.filter(isTop);
-    const cone = sel ? `<div class="mkcone"><div class="say">💬 ${esc(orderSay(sel))}</div><div class="conebox"><span class="stack">${tp.map(f => img(itemImg(f), 'tp')).join('')}${[...sc].reverse().map(f => img('ic-s' + f, 'sc')).join('')}${img('ic-cone', 'cn')}</span></div></div>` : '';
+    const cone = sel ? `<div class="mkcone"><div class="say">💬 ${esc(orderSay(sel))}${CUST[sel.k] ? ` <em>${CUST[sel.k].e} ${CUST[sel.k].tag}</em>` : ''}</div><div class="conebox"><span class="stack">${tp.map(f => img(itemImg(f), 'tp')).join('')}${[...sc].reverse().map(f => img('ic-s' + f, 'sc')).join('')}${img('ic-cone', 'cn')}</span></div></div>` : '';
     return `<div class="srv">
       <div class="custs">${cs || '<div class="msg">No customers yet… they are coming! 🚶</div>'}</div>
       ${cone}
       <div class="flavs">${shopFlavs(eco.up).map(f => `<button class="flav" data-f="${f}">${img('ic-s' + f)}<span>${FLAV_NAME[f]}</span></button>`).join('')}${shopTops(eco.up).map(f => `<button class="flav top" data-f="${f}">${img(itemImg(f))}<span>${itemName(f)}</span></button>`).join('')}</div>
-      <div class="stockln ${eco.stock < 3 ? 'low' : ''}">🍨 <b>${eco.stock}</b> scoops left${eco.stock < 3 ? ' – go to 📝 Answer to get more!' : ''} · ⭐ <b>${(eco.rate ?? 3).toFixed(1)}</b></div></div>`;
+      ${eco.stock < 3 ? `<div class="stockln low">🍨 <b>${eco.stock}</b> scoops left – go to 📝 Answer to get more!</div>` : ''}</div>`;
   }
-  function upHtml() {
-    return `<div class="ugrid">${Object.entries(SHOP.UP).map(([k, U]) => {
+  function upHtml() { // thẻ gọn 2 cột (cô 20/12: vừa màn điện thoại) · dòng chữ = cái nhận được khi mua cấp tiếp theo
+    return `<div class="ugrid ushop">${Object.entries(SHOP.UP).map(([k, U]) => {
       const l = eco.up[k] || 0, max = l >= U.price.length, pr = U.price[l];
-      return `<div class="ucard">${img(U.imgs ? U.imgs[Math.min(l, U.imgs.length - 1)] : U.img)}<b>${U.name}</b><span class="lv">${'★'.repeat(l)}${'☆'.repeat(U.price.length - l)}</span>
-        <small>${max ? 'MAX level!' : U.txt(['scoop', 'chair', 'sign'].includes(k) ? l + 1 : l)}</small>
+      return `<div class="ucard">${img(U.imgs ? U.imgs[Math.min(l, U.imgs.length - 1)] : U.img)}<b>${U.name} <span class="lv">${'★'.repeat(l)}${'☆'.repeat(U.price.length - l)}</span></b>
+        <small>${max ? 'MAX level!' : (l ? 'Next: ' : '') + U.txt(['scoop', 'chair', 'sign'].includes(k) ? l + 1 : l)}</small>
         <button class="buy" data-u="${k}" ${max || eco.cash < pr ? 'disabled' : ''}>${max ? '✅ MAX' : `🪙 ${pr}`}</button></div>`;
-    }).join('')}</div><div class="stockln">🪙 <b>${eco.cash}</b> coins to spend · 😋 ${eco.srv} customers served</div>`;
+    }).join('')}</div>`;
   }
+
   // 🛡️ tab Build gọn (cô 19/12 tối: bỏ chữ giải thích, thấy trọn 1 hàng đồ): 1 dòng nhà + đợt kế, mỗi loại 1 hàng 3 thẻ
   function buildHtml() {
     const now = api.now(), nx = waveNo(game.startedAt, now) + 1, boss = nx >= bossWave(game.duration), hm = hpMul({ towers: eco.towers, walls: eco.walls }, nx, eco.res?.fell);
@@ -2570,7 +2572,7 @@ function playerGame(pin) {
 
   function nextButton(box, delay = 0) {
     const b = document.createElement('button');
-    b.className = 'big next'; b.textContent = 'Next ›'; b.disabled = delay > 0;
+    b.className = 'big next' + (delay ? ' wait' : ''); b.textContent = 'Next ›'; b.disabled = delay > 0; if (delay) b.style.setProperty('--wd', delay + 'ms');
     b.onclick = () => nextQuestion();
     box.appendChild(b);
     if (delay) setTimeout(() => { b.disabled = false; }, delay);
