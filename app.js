@@ -66,10 +66,10 @@ const playersOf = g => Object.entries(g?.players || {})
 const DECKS = {
   hk11fix: { title: 'Mock Fix – English 11 (Thảo · Phát, mock mistakes)', file: './decks/hk11fix.js?v=1', types: ['mc'], retry: true },
   hk12fix: { title: 'Mock Fix – English 12 (My · Gấu, mock mistakes)', file: './decks/hk12fix.js?v=1', types: ['mc'], retry: true },
-  hk12: { title: 'HK1 Traps + Hard Words – English 12 (IE603 · Units 1–5)', file: './decks/hk12.js?v=2', types: ['mc'], retry: true },
-  hk6: { title: 'HK1 Review – English 6 (KET01 · Units 1–6)', file: './decks/hk6.js?v=1', types: ['mc'], retry: true },
+  hk12: { title: 'HK1 Traps + Hard Words – English 12 (IE603 · Units 1–5)', file: './decks/hk12.js?v=3', types: ['mc'], retry: true },
+  hk6: { title: 'HK1 Review – English 6 (KET01 · Units 1–6)', file: './decks/hk6.js?v=2', types: ['mc'], retry: true },
   hk189: { title: 'HK1 Exam & Traps – English 8 + 9 (PIE02 · G8 / G9)', file: './decks/hk189.js?v=1', types: ['mc'], levels: [8, 9], retry: true },
-  hk145: { title: 'HK1 – English 4 + 5 (🐣 Grade 4 / Grade 5)', file: './decks/hk145.js?v=2', types: ['mc'], levels: true },
+  hk145: { title: 'HK1 – English 4 + 5 (🐣 Grade 4 / Grade 5)', file: './decks/hk145.js?v=3', types: ['mc'], levels: true },
   gs10: { title: 'Grade 10 – Global Success U1–5 (HK1)', file: './decks/gs10.js?v=1', types: ['vi', 'en2vi', 'spell', 'form', 'col'] },
   u8: { title: 'Unit 8 – Get Set, Go! (PET B1)', file: './decks/unit8.js?v=3', types: ['pic', 'vi', 'def', 'word2pic'] },
 };
