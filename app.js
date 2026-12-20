@@ -1559,7 +1559,9 @@ function playerGame(pin) {
   // 🎯 cô 18/12 (nhóm tiểu học): sai chờ lâu hơn, câu sai quay lại sau 3 câu (câu điền từ thì tự xếp chữ), % đúng + kỷ lục của chính mình
   let autoScrolled = false, retry = [], qn = 0, curItem = null, curRetry = false, curOld = false, oldDone = new Set(), wrongRun = 0, combo = 0, gainMult = 1, accDone = false, run = 0;
   // combo: đúng liền 3 câu = x2, 6 câu = x3 (sai về x1); hết giờ đúng ≥80% = +20% điểm (không áp cho đua – điểm là số bước)
-  const multOf = () => careful() && modeOf() !== 'treasure' ? (combo >= 6 ? 3 : combo >= 3 ? 2 : 1) : 1;
+  // 20/12 cô (QA hỏi 26 = a): combo chỉ nhân ĐIỂM. 🦄 animal / 🚢 race: điểm = số bước → combo không nhân bước (em giỏi về đích ~35 s làm trận dừng sớm); thưởng 3 câu liền (🥕 +2 / +1 bước) giữ.
+  const NO_MULT = ['treasure', 'race', 'animal'];
+  const multOf = () => careful() && !NO_MULT.includes(modeOf()) ? (combo >= 6 ? 3 : combo >= 3 ? 2 : 1) : 1;
   const careful = () => MODE_GROUPS[0][2].includes(modeOf());
   const retryOn = () => careful() || !!DECKS[game?.deck]?.retry;
   let eco = null, ecoTab = 'q', ecoSaveT = null, ecoSel = null, ecoSpot = null, ecoWarn = 0, ecoSig = '', ecoPh = null, ecoFlash = null;
@@ -1766,7 +1768,7 @@ function playerGame(pin) {
       const i = list.findIndex(p => p.id === me);
       if ($('#prank')) $('#prank').textContent = medal(i);
       const me0 = list[i], tot0 = me0 ? me0.right + me0.wrong : 0;
-      if ($('#pacc')) { const h = accHtml(tot0 ? Math.round((me0.right * 100) / tot0) : null, combo, true); if ($('#pacc')._h !== h) { $('#pacc')._h = h; $('#pacc').innerHTML = h; } $('#pacc').classList.toggle('hot', multOf() > 1); }
+      if ($('#pacc')) { const h = accHtml(tot0 ? Math.round((me0.right * 100) / tot0) : null, combo, !['race', 'animal'].includes(modeOf())); if ($('#pacc')._h !== h) { $('#pacc')._h = h; $('#pacc').innerHTML = h; } $('#pacc').classList.toggle('hot', multOf() > 1); }
       if (view === 'timeup' && careful() && !accDone && me0 && tot0 >= 5 && me0.right / tot0 >= 0.8 && !['race', 'animal'].includes(modeOf())) { accDone = true; accBonus(); }
       if (view === 'playing' && ['survival', 'duel'].includes(modeOf())) svRender();
       if (view === 'playing' && modeOf() === 'draw') drawRender(list);
