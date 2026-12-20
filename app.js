@@ -64,6 +64,7 @@ const playersOf = g => Object.entries(g?.players || {})
 
 // ---------- Bộ từ vựng có tranh ----------
 const DECKS = {
+  hk11fix: { title: 'Mock Fix – English 11 (Thảo · Phát, mock mistakes)', file: './decks/hk11fix.js?v=1', types: ['mc'], retry: true },
   hk12fix: { title: 'Mock Fix – English 12 (My · Gấu, mock mistakes)', file: './decks/hk12fix.js?v=1', types: ['mc'], retry: true },
   hk12: { title: 'HK1 Traps + Hard Words – English 12 (IE603 · Units 1–5)', file: './decks/hk12.js?v=2', types: ['mc'], retry: true },
   hk6: { title: 'HK1 Review – English 6 (KET01 · Units 1–6)', file: './decks/hk6.js?v=1', types: ['mc'], retry: true },
@@ -299,10 +300,12 @@ function gapQuestion(it, k) {
     opts: shuffle(it.a.map((t, i) => ({ html: esc(t), ok: i === 0 }))),
   };
 }
+// '\n' trong câu (vd. câu sắp xếp a/b/c/d) = xuống dòng, căn trái
+const nlHtml = h => h.includes('\n') ? `<div style="display:inline-block;text-align:left">${h.replace(/\n/g, '<br>')}</div>` : h;
 const MC_SUB = { gap: '✏️ Fill the gap', mist: '🔍 Which word is wrong?', mc: '🅰️ Choose the answer', ask: '❓ Which question?', pron: '🔊 Different underlined sound?', stress: '🔊 Different main stress?', rw: '✍️ Choose the best rewrite' };
 function mcQuestion(it) {
   const oneGap = (it.t === 'gap' || (it.t === 'mc' && it.s.includes('___') && !it.a[0].includes(' / ')));
-  const prompt = it.t === 'gap' || (it.t === 'mc' && it.s.includes('___')) ? gapHtml(it.s) : it.t === 'ask' ? `💬 “${esc(it.s)}”` : uEsc(it.s);
+  const prompt = it.t === 'gap' || (it.t === 'mc' && it.s.includes('___')) ? gapHtml(it.s) : it.t === 'ask' ? `💬 “${esc(it.s)}”` : nlHtml(uEsc(it.s));
   return {
     prompt: `<div class="qsub">${MC_SUB[it.t] || ''}</div><div class="qtext">${prompt}</div>`,
     answer: oneGap ? gapHtml(it.s, it.a[0]) : `<b>${uEsc(it.x || it.a[0])}</b>`,
