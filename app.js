@@ -2635,8 +2635,9 @@ function playerGame(pin) {
       line = '🕸️ Empty! Nothing here…';
     } else {
       play(p.type === 'steal' ? 'steal' : 'swap');
-      return chooseTarget(p, after);
+      return after ? chooseTarget(p, after) : null; // QA 20/12: rương mở (750 ms) đúng lúc hết giờ → màn Kết quả đã thay, không còn #after
     }
+    if (!after) return;
     after.innerHTML = `<div class="msg">${line}</div>`;
     nextButton(after);
   }
