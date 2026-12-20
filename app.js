@@ -1,9 +1,9 @@
 import { connect } from './backend.js?v=2';
 import { sfx, sfxAt, music, musicSpeed, controls } from './sound.js?v=6';
 import { SeaRace } from './race2d.js?v=5';
-import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, DuelArena, flavourOf, artUrl } from './scenes2d.js?v=36';
+import { BossFight, BombParty, TugWar, LavaTower, KingHill, FishLake, LandMap, AwardShow, AnimalRace, CreamShop, ShopStreet, DefendField, LobbyIsland, TreasureCove, SurvivalStage, DuelArena, flavourOf, artUrl } from './scenes2d.js?v=37';
 import { juiceInit, INTRO_MS, intro, closeIntro, wipe, feedback, countText, ring, accHtml, final30, titleAwards, titlesHtml, rulesHtml } from './juice.js?v=6';
-import { SHOP, CUST, DEF, FLAV_NAME, TOPS, isTop, itemName, itemImg, shopTops, HELP_MS, SEV, SEV_GAP, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, BUILD_MS, autoSpot } from './eco.js?v=10';
+import { SHOP, CUST, DEF, FLAV_NAME, TOPS, isTop, itemName, itemImg, shopTops, HELP_MS, SEV, SEV_GAP, shopScoops, shopGap, shopMaxQ, shopFlavs, newCustomer, orderPay, stillNeed, waveNo, waveAt, waveInfo, bossWave, towerDPS, WaveSim, wallSlot, towerSlot, towerList, wallList, ecoNorm, LV, tStat, upCost, SPELLS, repairCost, hpMul, BUILD_MS, autoSpot } from './eco.js?v=11';
 
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
