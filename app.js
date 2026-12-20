@@ -2008,14 +2008,18 @@ function playerGame(pin) {
     return `${hi} ${parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts[0] || ''}${tp.length ? ' with ' + tp.map(itemName).join(' and ') : ''}, please!`;
   }
   function serveHtml() { // cô 20/12: vừa 1 màn điện thoại, không phải lướt: 3 khách đầu (còn lại = "+N waiting"), câu gọi món ghim trên cùng, nút vị nhỏ
-    const SHOW = 3, vis = eco.q.slice(0, SHOW), more = eco.q.length - vis.length;
+    // QA 21/12: khách thứ 4+ (⏱️ vội, 📝 giám khảo, xe bus 3 khách…) có thể hết kiên nhẫn mà không chọn được → 3 thẻ = 3 khách sắp hết giờ nhất
+    // (người hết giờ sớm nhất luôn hiện), giữ thứ tự xếp hàng; khách đang làm dở luôn giữ lại; "+N waiting" báo 👑 nếu có VIP đang chờ
+    const SHOW = 3, due = c => c.t0 + c.pat, pick = [...eco.q].sort((a, b) => due(a) - due(b)).slice(0, SHOW), cur = eco.q.find(c => c.id === ecoSel);
+    if (cur && cur.d.length && !pick.includes(cur)) pick[pick.length - 1] = cur;
+    const vis = eco.q.filter(c => pick.includes(c)), hid = eco.q.filter(c => !pick.includes(c)), more = hid.length;
     if (!vis.find(c => c.id === ecoSel)) ecoSel = vis[0]?.id ?? null;
     const now = api.now(), cs = vis.map((c, i) => {
       const used = [...c.d], l = Math.max(0, 1 - (now - c.t0) / c.pat), m = l < 0.3 ? 'mad' : l < 0.6 ? 'meh' : 'ok';
       return `<button class="cust ${c.id === ecoSel ? 'sel' : ''} ${c.k ? 'k-' + c.k : ''} ${m === 'mad' ? 'mad' : ''}" data-m="${m}" data-c="${c.id}">${CUST[c.k] ? `<em class="ktag">${CUST[c.k].e}</em>` : ''}<span class="cuw">${img('cu-' + (c.a % 8), 'cuimg')}<i class="mood">${m === 'mad' ? '😠' : m === 'meh' ? '😐' : '😊'}</i><s class="steam"></s></span>
         <span class="ord">${c.o.map(f => { const i = used.indexOf(f); if (i >= 0) used.splice(i, 1); return img(itemImg(f), i >= 0 ? 'done' : ''); }).join('')}</span>
         <i class="pat"><b data-c="${c.id}"></b></i></button>`;
-    }).join('') + (more > 0 ? `<div class="cwait"><b>+${more}</b><small>waiting</small></div>` : '');
+    }).join('') + (more > 0 ? `<div class="cwait"><b>+${more}</b><small>${hid.some(c => c.k === 'vip') ? '👑 ' : ''}waiting</small></div>` : '');
     const sel = eco.q.find(c => c.id === ecoSel), d = sel ? sel.d : [], sc = d.filter(f => !isTop(f)), tp = d.filter(isTop);
     const cone = sel ? `<div class="mkcone"><div class="say">💬 ${esc(orderSay(sel))}${CUST[sel.k] ? ` <em>${CUST[sel.k].e} ${CUST[sel.k].tag}</em>` : ''}</div><div class="conebox"><span class="stack">${tp.map(f => img(itemImg(f), 'tp')).join('')}${[...sc].reverse().map(f => img('ic-s' + f, 'sc')).join('')}${img('ic-cone', 'cn')}</span></div></div>` : '';
     return `<div class="srv">
