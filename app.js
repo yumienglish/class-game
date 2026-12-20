@@ -64,6 +64,7 @@ const playersOf = g => Object.entries(g?.players || {})
 
 // ---------- Bộ từ vựng có tranh ----------
 const DECKS = {
+  hk12fix: { title: 'Mock Fix – English 12 (My · Gấu, mock mistakes)', file: './decks/hk12fix.js?v=1', types: ['mc'], retry: true },
   hk12: { title: 'HK1 Traps + Hard Words – English 12 (IE603 · Units 1–5)', file: './decks/hk12.js?v=2', types: ['mc'], retry: true },
   hk6: { title: 'HK1 Review – English 6 (KET01 · Units 1–6)', file: './decks/hk6.js?v=1', types: ['mc'], retry: true },
   hk189: { title: 'HK1 Exam & Traps – English 8 + 9 (PIE02 · G8 / G9)', file: './decks/hk189.js?v=1', types: ['mc'], levels: [8, 9], retry: true },
