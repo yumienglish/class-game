@@ -5,36 +5,69 @@ const rint = n => Math.floor(Math.random() * n);
 
 // ---------------- 🍦 ICE-CREAM SHOP ----------------
 export const FLAV_NAME = ['Strawberry', 'Chocolate', 'Vanilla', 'Mint', 'Blueberry', 'Mango', 'Bubblegum', 'Rainbow', 'Cookies', 'Matcha'];
+// topping (cô 20/12): mã 100+ trong đơn, không tốn viên kem, +10 🪙 mỗi topping
+export const TOPS = [{ id: 100, name: 'Sprinkles', img: 'ic-sprinkles' }, { id: 101, name: 'Cherry', img: 'ic-cherry' }, { id: 102, name: 'Wafer', img: 'ic-wafer' }];
+export const isTop = f => f >= 100;
+export const itemName = f => isTop(f) ? TOPS[f - 100].name : FLAV_NAME[f];
+export const itemImg = f => isTop(f) ? TOPS[f - 100].img : 'ic-s' + f;
+const DECO = ['Balloons', 'Fairy lights', 'Flowers', 'Music'], SHOPLV = ['Cart', 'Kiosk', 'Ice-cream store'];
+export const HELP_MS = [9000, 6000, 4000];
 export const SHOP = {
   BASE: [0, 1, 2],       // vị có sẵn
   EXTRA: [7, 3, 5],      // vị mua thêm (rainbow, mint, mango) – bán đắt hơn
-  PAY: 10, PAY_EXTRA: 10, TIP: 5, CUSTOMERS: 8,
+  PAY: 10, PAY_EXTRA: 10, PAY_TOP: 10, TIP: 5, CUSTOMERS: 8,
+  // cô 20/12: mỗi món mua → hiện thêm vật phẩm trong tiệm + tác dụng rõ; các món đắt (tiệm lớn, người phụ việc) để tiêu tiền về cuối
   UP: {
     scoop: { name: 'Big scoop', img: 'up-scoop', e: '🥄', price: [40, 90, 160], txt: l => `${shopScoops({ scoop: l })} scoops per right answer` },
     flav: { name: 'New flavour', img: 'ic-s7', e: '🌈', price: [50, 110, 180], txt: l => l < 3 ? `New: ${FLAV_NAME[SHOP.EXTRA[l]]} (+10 🪙 a scoop)` : 'All flavours!' },
-    chair: { name: 'Comfy chairs', img: 'up-chair', e: '🪑', price: [30, 70, 130], txt: l => `Customers wait ${Math.round(shopPatience({ chair: l }) / 1000)} s` },
+    top: { name: 'Toppings', img: 'ic-cherry', e: '🍒', price: [60, 120, 200], txt: l => l < 3 ? `New: ${TOPS[l].name} (+10 🪙, no scoop needed)` : 'All toppings!' },
+    chair: { name: 'Comfy chairs', img: 'up-chair', e: '🪑', price: [30, 70, 130], txt: l => `Customers sit + wait ${Math.round(shopPatience({ chair: l }) / 1000)} s` },
     sign: { name: 'Big sign', img: 'up-sign', e: '🪧', price: [50, 110, 180], txt: () => 'More customers come' },
+    deco: { name: 'Decorations', img: 'sy-balloon', e: '🎈', price: [80, 140, 200, 280], txt: l => l < 4 ? `${DECO[l]}: +3 🪙 tip, more VIPs` : 'Fully decorated!' },
+    shop: { name: 'Bigger shop', img: 'sh-kiosk', imgs: ['sh-kiosk', 'sh-store'], e: '🏪', price: [250, 500], txt: l => l < 2 ? `${SHOPLV[l + 1]}: +25% coins, +1 customer` : 'Biggest shop!' },
+    help: { name: 'Helper', img: 'sh-mascot', e: '🍦', price: [150, 300, 500], txt: l => l < 3 ? `Serves 1 scoop every ${HELP_MS[l] / 1000} s for you` : 'Super helper!' },
   },
 };
 export const shopScoops = up => 3 + 2 * (up?.scoop || 0);
 export const shopPatience = up => 40000 + 12000 * (up?.chair || 0);
-export const shopGap = up => 9000 - 1800 * (up?.sign || 0) + rint(3000);
-export const shopMaxQ = up => 3 + ((up?.sign || 0) >= 2 ? 1 : 0);
+// ⭐ đánh giá tiệm (1–5, đầu = 3): khách vui → tăng, khách giận bỏ đi → giảm; sao cao = khách tới nhanh hơn, tiền boa to hơn, nhiều VIP hơn
+export const RATE0 = 3;
+export const shopGap = (up, rate = RATE0, heat) => (9000 - 1800 * (up?.sign || 0) + rint(3000)) * (1.3 - 0.1 * rate) * (heat ? 0.45 : 1);
+export const shopMaxQ = up => 3 + ((up?.sign || 0) >= 2 ? 1 : 0) + (up?.shop || 0);
 export const shopFlavs = up => [...SHOP.BASE, ...SHOP.EXTRA.slice(0, up?.flav || 0)];
-// tính cách khách (cô 18/12 ý tưởng C): ⏱️ vội = chờ ngắn, thưởng +10 · 🎉 tiệc = 4 viên, thưởng +15 · 👑 VIP = trả ×2
+export const shopTops = up => TOPS.slice(0, up?.top || 0).map(x => x.id);
+export const shopStall = up => ['sh-cart', 'sh-kiosk', 'sh-store'][up?.shop || 0];
+// tính cách khách (cô 18/12): ⏱️ vội = chờ ngắn, thưởng +10 · 🎉 tiệc = 4 viên, thưởng +15 · 👑 VIP = trả ×2 · 📝 giám khảo (sự kiện) = +40, ⭐ ±1
 export const CUST = {
   rush: { e: '⏱️', tag: 'Hurry! +10', pat: 0.55, bonus: 10 },
   party: { e: '🎉', tag: 'Party +15', n: 4, bonus: 15 },
   vip: { e: '👑', tag: 'VIP ×2', mul: 2 },
+  critic: { e: '📝', tag: 'Food critic ⭐', pat: 0.8, bonus: 40, n: 3 },
 };
-export function newCustomer(up, now, id) {
-  const r0 = Math.random(), k = r0 < 0.1 ? 'vip' : r0 < 0.3 ? 'rush' : r0 < 0.42 ? 'party' : '', K = CUST[k] || {};
+export function newCustomer(up, now, id, rate = RATE0, kind) {
+  const vip = 0.04 + 0.02 * rate + 0.03 * (up?.deco || 0), r0 = Math.random();
+  const k = kind || (r0 < vip ? 'vip' : r0 < vip + 0.2 ? 'rush' : r0 < vip + 0.32 ? 'party' : ''), K = CUST[k] || {};
   const fl = shopFlavs(up), r = Math.random(), n = K.n || (r < 0.4 ? 1 : r < 0.82 ? 2 : 3);
   const o = Array.from({ length: n }, () => fl[rint(fl.length)]);
   if (up?.flav && Math.random() < 0.55) o[0] = SHOP.EXTRA[rint(up.flav)]; // vị mới hay được gọi
+  const tp = shopTops(up); if (tp.length && (k === 'critic' || Math.random() < 0.5)) o.push(tp[rint(tp.length)]);
   return { id, a: rint(SHOP.CUSTOMERS), k, o, d: [], t0: now, pat: Math.round(shopPatience(up) * (K.pat || 1)) };
 }
-export const orderPay = (o, tip, k) => { const K = CUST[k] || {}; return o.reduce((s, f) => s + SHOP.PAY + (SHOP.EXTRA.includes(f) ? SHOP.PAY_EXTRA : 0), 0) * (K.mul || 1) + (tip ? SHOP.TIP : 0) + (K.bonus || 0); };
+// tiền 1 đơn: viên kem (+vị mới) + topping, × tiệm lớn (+25%/cấp), × VIP; boa khi nhanh (to hơn khi nhiều sao / trang trí); ×2 giờ vàng
+export function orderPay(o, tip, k, up, rate = RATE0, gold) {
+  const K = CUST[k] || {};
+  let s = o.reduce((s, f) => s + (isTop(f) ? SHOP.PAY_TOP : SHOP.PAY + (SHOP.EXTRA.includes(f) ? SHOP.PAY_EXTRA : 0)), 0) * (K.mul || 1) * (1 + 0.25 * (up?.shop || 0));
+  s += (tip ? SHOP.TIP + 2 * Math.floor(rate - 1) + 3 * (up?.deco || 0) : 0) + (K.bonus || 0);
+  return Math.round(s * (gold ? 2 : 1));
+}
+// sự kiện chung cả lớp (máy cô bật, cô 20/12 "càng chơi càng có thứ thú vị"): game.sev = { n, k, at, until }
+export const SEV = {
+  heat: { e: '☀️', name: 'HEATWAVE', txt: 'Customers come 2× faster!', ms: 45000 },
+  bus: { e: '🚌', name: 'TOUR BUS', txt: '3 extra customers for everyone!', ms: 6000 },
+  critic: { e: '📝', name: 'FOOD CRITIC', txt: 'Serve the critic: +40 🪙 and ⭐!', ms: 8000 },
+  gold: { e: '🌟', name: 'GOLDEN HOUR', txt: 'Every order pays ×2!', ms: 30000 },
+};
+export const SEV_GAP = [85000, 115000];
 // các viên còn thiếu của 1 đơn (đã giao d)
 export function stillNeed(c) { const left = [...c.o]; (c.d || []).forEach(f => { const i = left.indexOf(f); if (i >= 0) left.splice(i, 1); }); return left; }
 
@@ -250,7 +283,7 @@ export function ecoNorm(md, e, now) {
   e = e && typeof e === 'object' ? JSON.parse(JSON.stringify(e)) : {};
   e.cash = e.cash || 0;
   if (md === 'shop') {
-    e.stock = e.stock ?? 3; e.up = e.up || {}; e.srv = e.srv || 0; e.cid = e.cid || 0; e.nx = e.nx || now + 1500;
+    e.stock = e.stock ?? 3; e.up = e.up || {}; e.srv = e.srv || 0; e.cid = e.cid || 0; e.nx = e.nx || now + 1500; e.rate = e.rate ?? RATE0; e.out = arr(e.out);
     e.q = arr(e.q).map(c => ({ ...c, o: arr(c.o), d: arr(c.d) }));
   } else {
     e.walls = wallList(arr(e.walls)); e.towers = towerList(arr(e.towers)); e.house = e.house ?? DEF.HOUSE; e.kills = e.kills || 0;

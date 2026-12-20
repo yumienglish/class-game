@@ -264,3 +264,27 @@ body .hplay > .sub { width: fit-content; max-width: 96%; margin: 8px auto 0; pad
 @keyframes kpulse { to { transform: scale(1.08); } }
 /* QA 20/12: điện thoại ≤380px – điểm dài (379 lb) + chấm combo đẩy nút 🔊 ra ngoài màn → ẩn chấm (còn ×2/×3), thu gọn */
 @media (max-width: 380px) { .pbar { gap: 4px; padding: 6px; } .pbar .pacc .pips { display: none; } .pbar .pacc { padding: 2px 6px; } .pbar .pscore { padding: 1px 7px; font-size: 1rem; } .pbar .ptimer { min-width: 50px; } }
+
+/* 🍨 Shop 20/12 – customer moods, speech order, the cone you are making, toppings */
+.cust .cuw { position: relative; display: block; }
+.cust .mood { position: absolute; right: -6px; top: -2px; font-style: normal; font-size: 1.35rem; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .3)); }
+.cust .steam { display: none; position: absolute; left: 50%; top: -6px; width: 0; height: 0; text-decoration: none; }
+.cust.mad { border-color: #ef4444 !important; background: #fff1f1; animation: madshake .35s linear infinite; }
+.cust.mad .cuimg { filter: drop-shadow(0 0 6px rgba(255, 40, 40, .75)) saturate(1.2); }
+.cust.mad .steam { display: block; }
+.cust.mad .steam::before, .cust.mad .steam::after { content: ''; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: rgba(110, 110, 120, .55); animation: steam 1.1s ease-out infinite; }
+.cust.mad .steam::after { left: -18px; animation-delay: .55s; }
+@keyframes madshake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px) rotate(-1deg); } 75% { transform: translateX(2px) rotate(1deg); } }
+@keyframes steam { from { transform: translateY(0) scale(.5); opacity: .9; } to { transform: translateY(-34px) scale(1.6); opacity: 0; } }
+.mkcone { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; }
+.mkcone .say { flex: 1; background: #fff; border: 3px solid #f3c6d8; border-radius: 16px 16px 16px 4px; padding: 6px 10px; font: 800 .95rem/1.25 'Baloo 2', system-ui, sans-serif; color: #5b2a3c; }
+.mkcone .conebox { flex: 0 0 auto; width: 64px; height: 92px; display: flex; align-items: flex-end; justify-content: center; background: radial-gradient(circle at 50% 70%, #fff6fb, #ffe3ef); border-radius: 14px; border: 2px dashed #f3a6c4; }
+.mkcone .stack { display: flex; flex-direction: column; align-items: center; }
+.mkcone .stack img { display: block; object-fit: contain; }
+.mkcone .stack .sc { width: 44px; height: 30px; margin-bottom: -12px; position: relative; animation: plop .25s ease-out; }
+.mkcone .stack .tp { width: 26px; height: 22px; margin-bottom: -8px; position: relative; z-index: 2; }
+.mkcone .stack .cn { width: 34px; height: 44px; }
+@keyframes plop { from { transform: translateY(-14px) scale(1.2); } to { transform: none; } }
+.flavs { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+.flavs:has(.flav:nth-child(7)) .flav img { width: 42px; height: 42px; }
+.flav.top { background: #fff7e6; border-color: #b45309; box-shadow: 0 4px 0 #b45309; }

@@ -181,7 +181,7 @@ const RULES = {
   lava: [{ i: 'blk1', t: '+1 block' }, { i: 'lava-flag', t: 'Stay above the lava' }],
   fish: [{ i: 'fish-tuna', t: 'Catch a fish' }, { i: 'trophy', t: 'Heaviest wins' }],
   treasure: [{ i: 'ui-chest', t: 'Pick a chest' }, { i: 'mys-gem', t: 'Gold: 💎 or 💣?' }, { i: 'ui-coins', t: 'Most coins wins' }],
-  shop: [{ i: 'ic-s2', t: 'Get scoops' }, { i: 'cu-0', t: 'Serve = coins' }],
+  shop: [{ i: 'ic-s2', t: 'Get scoops' }, { i: 'cu-0', t: 'Serve = coins' }, { i: 'sh-store', t: 'Grow your shop' }],
   defend: [{ i: 'ui-coins', t: 'Get coins' }, { i: 'df-archer', t: 'Build & stop monsters' }],
   tug: [{ i: 'tr0', t: 'Pull the rope' }, { i: 'lava-flag', t: 'Flag to your side' }],
   bomb: [{ i: 'bomb', t: 'Pass the bomb' }, { i: 'ghost', t: 'BOOM = ghost' }],
