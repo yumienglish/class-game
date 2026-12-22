@@ -110,6 +110,7 @@ export const DECK = {
   cats: { u1: 'U1 Family Life', u2: 'U2 Environment', u3: 'U3 Music', u4: 'U4 Community', u5: 'U5 Inventions' },
   words: W.map(([w, vi, c]) => ({ w, vi, c })),
   forms: FORMS.map(([s, ...r]) => ({ s, a: r.slice(0, 4), c: r[4] })),
-  cols: COLS.map(([s, ...r]) => ({ s, a: r.slice(0, 4), c: r[4] })),
+  // hình sticker (ChatGPT, như flashcard lớp 10) – thứ tự = COLS (22/12)
+  cols: COLS.map(([s, ...r], i) => ({ s, a: r.slice(0, 4), c: r[4], img: 'img/gs10/c' + String(i).padStart(2, '0') + '.webp' })),
   confuse: [['donate', 'donation'], ['participate', 'participant'], ['apply', 'application'], ['store', 'storage space'], ['community', 'community service'], ['laundry', 'washing-up', 'housework']],
 };

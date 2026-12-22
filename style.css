@@ -692,3 +692,5 @@ body.splitplay:has(.demo-banner) .pplay.split { height: calc(100dvh - 30px); }
 
 /* QA 20/12: hiệu ứng rung (đáp án sai, BOOM) đẩy nội dung quá mép phải vài px → trang lắc ngang trên điện thoại/iPad */
 html, body { overflow-x: clip; }
+/* sticker collocation (gs10, 22/12): không viền, nền trong */
+.qimg.stk { border: 0; background: none; border-radius: 0; }

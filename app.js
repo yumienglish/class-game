@@ -71,7 +71,7 @@ const DECKS = {
   hk189: { title: 'HK1 Exam & Traps – English 8 + 9 (PIE02 · G8 / G9)', file: './decks/hk189.js?v=1', types: ['mc'], levels: [8, 9], retry: true },
   hk145: { title: 'HK1 – English 4 + 5 (🐣 Grade 4 / Grade 5)', file: './decks/hk145.js?v=3', types: ['mc'], levels: true },
   gs10fix: { title: 'Missed Words – English 10 (PET01 · game 17/12)', file: './decks/gs10fix.js?v=1', types: ['vi', 'en2vi', 'spell'], retry: true },
-  gs10: { title: 'Grade 10 – Global Success U1–5 (HK1)', file: './decks/gs10.js?v=1', types: ['vi', 'en2vi', 'spell', 'form', 'col'] },
+  gs10: { title: 'Grade 10 – Global Success U1–5 (HK1)', file: './decks/gs10.js?v=2', types: ['vi', 'en2vi', 'spell', 'form', 'col'] },
   u8: { title: 'Unit 8 – Get Set, Go! (PET B1)', file: './decks/unit8.js?v=3', types: ['pic', 'vi', 'def', 'word2pic'] },
 };
 const deckLv = id => { const v = DECKS[id]?.levels; return Array.isArray(v) ? v : v ? [4, 5] : null; };
@@ -296,7 +296,7 @@ function histMerge(game, list) {
 const gapHtml = (s, fill) => esc(s).replace('___', fill ? `<u class="fill">${esc(fill)}</u>` : '<span class="gap">_____</span>');
 function gapQuestion(it, k) {
   return {
-    prompt: `<div class="qsub">${k === 'form' ? '🧩 Choose the correct word form' : '🔗 Complete the phrase'}</div><div class="qtext ${k === 'form' ? 'def' : ''}">${gapHtml(it.s)}</div>`,
+    prompt: `${it.img ? imgTag(it.img, 'qimg stk') : ''}<div class="qsub">${k === 'form' ? '🧩 Choose the correct word form' : '🔗 Complete the phrase'}</div><div class="qtext ${k === 'form' ? 'def' : ''}">${gapHtml(it.s)}</div>`,
     answer: gapHtml(it.s, it.a[0]),
     opts: shuffle(it.a.map((t, i) => ({ html: esc(t), ok: i === 0 }))),
   };
@@ -1575,7 +1575,7 @@ function playerGame(pin) {
   const preload = id => {
     if (preloaded === id) return;
     preloaded = id;
-    loadDeck(id).then(d => { deck = d; d.words.forEach(w => { if (w.img) { const im = new Image(); im.src = w.img; } }); }).catch(() => {});
+    loadDeck(id).then(d => { deck = d; [...d.words, ...(d.cols || [])].forEach(w => { if (w.img) { const im = new Image(); im.src = w.img; } }); }).catch(() => {});
   };
 
   const leave = msg => { stopAll(); joinView(pin, msg); };
@@ -1841,6 +1841,8 @@ function playerGame(pin) {
     const it = item.item;
     const canTile = careful() || (it.a[0].length <= 10 && !['bomb', 'king'].includes(modeOf()));
     if (item.k === 'mc' && it.t === 'gap' && canTile && /^[a-z][a-z' -]{1,15}$/i.test(it.a[0])) return { spell: it.a[0], answer: Q.answer, prompt: `${tag}<div class="qsub">✍️ Spell the missing word:</div><div class="qtext">${gapHtml(it.s)}</div>` };
+    // word form / collocation sai → hỏi lại bằng xếp chữ từ còn thiếu (cô 22/12: nhớ từ, không nhớ vị trí đáp án)
+    if ((item.k === 'form' || item.k === 'col') && canTile && /^[a-z][a-z' -]{1,15}$/i.test(it.a[0])) return { spell: it.a[0], answer: Q.answer, prompt: `${tag}${it.img ? imgTag(it.img, 'qimg stk') : ''}<div class="qsub">✍️ Spell the missing word:</div><div class="qtext">${gapHtml(it.s)}</div>` };
     if (item.k === 'w' && deck && canSpell(it)) { const S = deckQuestion(deck, it, 'spell', []); return { ...S, prompt: tag + S.prompt }; }
     return { ...Q, prompt: tag + Q.prompt };
   }
