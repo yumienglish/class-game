@@ -56,6 +56,8 @@ const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { cons
 const fmtTime = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const fmtPin = p => String(p).replace(/(\d{3})(\d{3})/, '$1 $2');
 const medal = i => ['🥇', '🥈', '🥉'][i] || '#' + (i + 1);
+// Mã QR của link vào phòng (qrcode.js, MIT) — học sinh quét là vào luôn, PIN điền sẵn.
+const qrImg = text => { try { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); return `<img src="${q.createDataURL(8, 2)}" alt="QR code">`; } catch { return ''; } };
 const joinUrl = pin => location.origin + location.pathname + '?pin=' + pin + (api.local ? '&demo' : '');
 const playersOf = g => Object.entries(g?.players || {})
   .filter(([, p]) => p && p.name)
@@ -1264,9 +1266,14 @@ function hostGame(pin) {
       $app.innerHTML = `
         <div class="card center">
           <div class="htitle">${esc(game.title)}</div>
-          <div>Open the link and type the game PIN:</div>
-          <div class="pin">${fmtPin(pin)}</div>
-          <div class="linkrow"><code id="link">${esc(joinUrl(pin))}</code><button id="copy" class="ghost small">📋 Copy</button></div>
+          <div class="joinbox">
+            ${qrImg(joinUrl(pin)) ? `<button id="qr" class="qrlob" title="Click = bigger QR">${qrImg(joinUrl(pin))}</button>` : ''}
+            <div>
+              <div>Scan the QR code, or open the link and type the game PIN:</div>
+              <div class="pin">${fmtPin(pin)}</div>
+              <div class="linkrow"><code id="link">${esc(joinUrl(pin))}</code><button id="copy" class="ghost small">📋 Copy</button></div>
+            </div>
+          </div>
           <div class="modebadge">${MODES[modeOf()]}</div> <a class="howto" href="guide.html#${{ defend: 7, shop: 12 }[modeOf()] || 1}" target="_blank" title="Rules + how to play (slides)">❓ How to play</a>
           ${rulesHtml(modeOf(), 'lob')}
           ${game.review ? `<div class="modebadge rv">🔁 Review round: missed words only (${toArr(game.reviewAll).length})</div>` : ''}
@@ -1277,6 +1284,7 @@ function hostGame(pin) {
           <button id="cancel" class="ghost">Cancel game</button>
         </div>`;
       $('#copy').onclick = () => navigator.clipboard?.writeText(joinUrl(pin)).then(() => toast('📋 Link copied'));
+      if ($('#qr')) $('#qr').onclick = () => $('#qr').classList.toggle('big'); // bấm QR = phóng to / thu nhỏ
       $('#start').onclick = () => {
         const ps = playersOf(game), md = modeOf();
         if (!ps.length) return toast('No players yet');
