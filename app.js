@@ -73,6 +73,7 @@ const DECKS = {
   hk189: { title: 'HK1 Exam & Traps – English 8 + 9 (PIE02 · G8 / G9)', file: './decks/hk189.js?v=1', types: ['mc'], levels: [8, 9], retry: true },
   hk145: { title: 'HK1 – English 4 + 5 (🐣 Grade 4 / Grade 5)', file: './decks/hk145.js?v=3', types: ['mc'], levels: true },
   gs10fix: { title: 'Missed Words – English 10 (PET01 · game 17/12)', file: './decks/gs10fix.js?v=1', types: ['vi', 'en2vi', 'spell'], retry: true },
+  gs10m2fix: { title: 'Mock 2 Fix – English 10 (PET01, mock mistakes 22/12)', file: './decks/gs10m2fix.js?v=1', types: ['mc'], retry: true },
   gs10: { title: 'Grade 10 – Global Success U1–5 (HK1)', file: './decks/gs10.js?v=2', types: ['vi', 'en2vi', 'spell', 'form', 'col'] },
   u8: { title: 'Unit 8 – Get Set, Go! (PET B1)', file: './decks/unit8.js?v=3', types: ['pic', 'vi', 'def', 'word2pic'] },
 };
