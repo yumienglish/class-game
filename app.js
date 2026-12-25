@@ -66,7 +66,7 @@ const playersOf = g => Object.entries(g?.players || {})
 
 // ---------- Bộ từ vựng có tranh ----------
 const DECKS = {
-  ts10: { title: 'Grade 10 Entrance – English (PIE01 · TP.HCM 2026 format)', file: './decks/ts10.js?v=2', types: ['mc'], retry: true },
+  ts10: { title: 'Grade 10 Entrance – English (PIE01 · TP.HCM 2026 format)', file: './decks/ts10.js?v=3', types: ['mc'], retry: true },
   hk11fix: { title: 'Mock Fix – English 11 (Thảo · Phát, mock mistakes)', file: './decks/hk11fix.js?v=1', types: ['mc'], retry: true },
   hk12fix: { title: 'Mock Fix – English 12 (My · Gấu, mock mistakes)', file: './decks/hk12fix.js?v=1', types: ['mc'], retry: true },
   hk12: { title: 'HK1 Traps + Hard Words – English 12 (IE603 · Units 1–5)', file: './decks/hk12.js?v=3', types: ['mc'], retry: true },
